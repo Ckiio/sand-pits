@@ -36,13 +36,17 @@ canvas{touch-action:none;border-radius:10px;box-shadow:0 0 0 2px #2c4a52}
 .lv{width:70px;height:70px;border-radius:14px;background:#1d3a42;border:0;color:var(--ink);font:inherit;font-size:20px;display:flex;flex-direction:column;align-items:center;justify-content:center}.lv.lock{opacity:.35}.lv small{font-size:11px;color:var(--btn)}
 .pb{background:var(--btn);color:#2a1d05;border:0;border-radius:14px;padding:14px 28px;font:inherit;font-size:18px;font-weight:700}.pb2{background:none;border:2px solid var(--dim);color:var(--ink);border-radius:14px;padding:12px 24px;font:inherit}#acts button{background:none;border:2px solid var(--dim);color:var(--ink);border-radius:10px;padding:4px 8px;font:inherit;font-size:14px}#acts button:disabled{opacity:.35}
 #btn{background:var(--btn);color:#2a1d05;border:0;border-radius:14px;padding:14px 28px;font:inherit;font-size:18px;font-weight:700}
+#btn3{display:none;background:none;border:2px solid var(--btn);color:var(--btn);border-radius:14px;padding:10px 20px;font:inherit}
+.scr{overflow:auto}
+#grid{grid-template-columns:repeat(5,58px);gap:8px;margin:auto}
+.lv{width:58px;height:58px;font-size:16px}
 </style>
 </head>
 <body>
 <div id="hud"><div id="lv">Fase 1</div><div id="tm">0:00</div><div id="mv">0 jogadas</div><div id="acts"><button id="mn">⌂</button><button id="ud" disabled>↶</button><button id="hn">Dica</button><button id="sd">🔊</button><button id="ps">Pausa</button><button id="rs">Reiniciar</button></div></div>
 <div id="wrap"><canvas id="c"></canvas>
-<div id="ov"><h2 id="ot"></h2><p id="od"></p><button id="btn"></button><button id="btn2">Outra fase aleatória</button></div></div>
-<div id="menu" class="scr"><h1 class="tt">Grão a Grão</h1><p id="tot"></p><button id="mJ" class="pb">Jogar</button><button id="mF" class="pb2">Fases</button><button id="mH" class="pb2">Como jogar</button></div>
+<div id="ov"><h2 id="ot"></h2><p id="od"></p><button id="btn"></button><button id="btn2">Outra fase aleatória</button><button id="btn3">Compartilhar</button></div></div>
+<div id="menu" class="scr"><h1 class="tt">Grão a Grão</h1><p id="tot"></p><button id="mJ" class="pb">Jogar</button><button id="mF" class="pb2">Fases</button><button id="mH" class="pb2">Como jogar</button><button id="mI" class="pb2">∞ Infinito</button><button id="mD" class="pb2">📅 Desafio do dia</button></div>
 <div id="map" class="scr"><div id="grid"></div><button id="mB" class="pb2">Voltar</button></div>
 <div id="hint"></div>
 <script>
@@ -58,10 +62,14 @@ const $=id=>document.getElementById(id),cv=$('c'),cx=cv.getContext('2d');
 const tk=document.createElement('canvas');tk.width=TW;tk.height=TH;
 const tx=tk.getContext('2d'),timg=tx.createImageData(TW,TH),tpx=new Uint32Array(timg.data.buffer);
 let tg,sh,blocks,BR,tl,state,lvl=0,fr=0,drag=null,started,last=performance.now();
-try{lvl=+localStorage.getItem('sp3_lvl')||0;seed=+localStorage.getItem('sp3_seed')||0}catch(e){}
+const NLV=30;
+try{lvl=Math.min(+localStorage.getItem('sp3_lvl')||0,NLV-1);seed=+localStorage.getItem('sp3_seed')||0}catch(e){}
 if(!seed)seed=Math.random()*1e9|0;
 
-let hist=[],moves=0,TL0=1,snd=true,rsArm=0;
+let hist=[],moves=0,TL0=1,snd=true,rsArm=0,mode='camp',feed='top',feedRem={},feedAcc=0,feedCnt=0,gCols=null,gF=null;
+const FEED_MS=85;
+const dayKey=()=>{const d=new Date();return d.getFullYear()*10000+(d.getMonth()+1)*100+d.getDate()};
+const FG={top:'⬇',sides:'⇄',both:'⬇⇄'};
 function beep(f,d){if(!snd)return;try{const A=window.AudioContext||window.webkitAudioContext;if(!A)return;window.ac=window.ac||new A();const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=f;g.gain.value=.06;o.connect(g);g.connect(ac.destination);o.start();o.stop(ac.currentTime+d)}catch(e){}}
 function mvUp(){$('mv').textContent=moves+(moves===1?' jogada':' jogadas')}
 function undoBtn(){$('ud').disabled=!hist.length}
@@ -74,15 +82,15 @@ function hint(){if(state!=='play')return;const bs=new Set();for(let i=(TH-1)*TW;
 function stars(){const t=tl/TL0;return 1+(t>=.3?1:0)+(t>=.6?1:0)}
 function maxU(){try{return +localStorage.getItem('sp3_max')||0}catch(e){return 0}}
 function seedOf(n){return 1000+n*37}
-const NLV=16;
-function statLine(){const st=stars();const best=bestOf();const k=String(lvl);const prev=best[k]||{m:1e9,s:0};best[k]={m:Math.min(moves,prev.m),t:Math.round(TL0-tl),s:Math.max(st,prev.s)};try{localStorage.setItem('sp3_best',JSON.stringify(best));if(lvl+1>maxU())localStorage.setItem('sp3_max',Math.min(lvl+1,NLV-1))}catch(e){}return '★'.repeat(st)+'☆'.repeat(3-st)+' · '+moves+' jogadas · tempo restante: '+Math.max(0,Math.ceil(tl))+'s'+(st===3?' · perfeito!':'')+(moves<=prev.m&&moves>0?' · novo recorde de jogadas!':'')}
+function statLine(){const st=stars();const best=bestOf();const k=String(lvl);const prev=best[k]||{m:1e9,s:0};if(mode!=='day'){best[k]={m:Math.min(moves,prev.m),t:Math.round(TL0-tl),s:Math.max(st,prev.s)};try{localStorage.setItem('sp3_best',JSON.stringify(best));if(mode==='camp'&&lvl+1>maxU())localStorage.setItem('sp3_max',Math.min(lvl+1,NLV-1))}catch(e){}}return (mode==='day'?'📅 ':mode==='inf'?'∞ ':'')+'★'.repeat(st)+'☆'.repeat(3-st)+' · '+moves+' jogadas · tempo restante: '+Math.max(0,Math.ceil(tl))+'s'+(st===3?' · perfeito!':'')+(mode!=='day'&&moves<=prev.m&&moves>0?' · novo recorde de jogadas!':'')}
 function bestOf(){try{return JSON.parse(localStorage.getItem('sp3_best')||'{}')||{}}catch(e){return {}}}
-function play(n,sd){$('menu').classList.remove('on');$('map').classList.remove('on');$('hud').style.display='';load(n,sd)}
-function showMenu(){state='menu';$('hud').style.display='none';$('map').classList.remove('on');$('ov').classList.remove('on');const b=bestOf();let tot=0;for(let k=0;k<NLV;k++)tot+=(b[k]&&b[k].s)||0;$('tot').textContent='★ '+tot+' / '+(NLV*3);$('mJ').textContent='Jogar fase '+(maxU()+1);$('menu').classList.add('on')}
+function play(n,sd,md){mode=md||'camp';$('menu').classList.remove('on');$('map').classList.remove('on');$('hud').style.display='';load(n,sd)}
+function showMenu(){state='menu';mode='camp';$('hud').style.display='none';$('map').classList.remove('on');$('ov').classList.remove('on');const b=bestOf();let tot=0;for(let k=0;k<NLV;k++)tot+=(b[k]&&b[k].s)||0;$('tot').textContent='★ '+tot+' / '+(NLV*3);$('mJ').textContent='Jogar fase '+(maxU()+1);let inf=0;try{inf=+localStorage.getItem('sp3_inf')||0}catch(e){}$('mI').textContent='∞ Infinito'+(inf>1?' · recorde ∞'+inf:'');let dd=null;try{dd=JSON.parse(localStorage.getItem('sp3_daily')||'null')}catch(e){}$('mD').textContent='📅 Desafio do dia'+(dd&&dd.d===dayKey()?' ✓':'');$('menu').classList.add('on')}
 function showMap(){const b=bestOf(),mu=maxU();$('menu').classList.remove('on');$('grid').innerHTML='';for(let k=0;k<NLV;k++){const c=document.createElement('button');const sv=(b[k]&&b[k].s)||0;c.className='lv'+(k>mu?' lock':'');c.innerHTML=(k+1)+'<small>'+(k>mu?'🔒':'★'.repeat(sv)+'☆'.repeat(3-sv))+'</small>';if(k<=mu)c.onclick=()=>play(k,seedOf(k));$('grid').appendChild(c)}$('map').classList.add('on')}
 
 function load(n,sd){
   lvl=n;seed=sd;R=mk(sd*7919+n*104729+1);
+  feed = mode==='day' ? ['top','sides','both'][dayKey()%3] : (n<4?'top':['top','sides','both'][n%3]);
   const nc=n<3?3:4,FR=n<4?3:4;BR=n<4?7:8;
   const cols=shuf([3,4,5,6]).slice(0,nc),rows=Math.min(16,ri(12,14)+Math.min(2,n>>2));
   const st=rows/nc,A=1+R()*2,F=.2+R()*.3,ph=R()*6,D=.25+R()*.5,cx0=ri(8,28),cy=ri(1,4),sg=R()<.5?1:-1;
@@ -94,13 +102,18 @@ function load(n,sd){
     (x,r)=>Math.floor(Math.hypot((x-cx0)*.6,r-cy)/3.2)%nc,
     (x,r)=>Math.floor((x+3*Math.sin(r*.6+ph))/6+36)%nc,
     (x,r)=>(Math.floor(x/6)+Math.floor(r/3))%nc,
-    (x,r)=>Math.abs(x-17.5)*.8+Math.abs(r-rows/2)<rows/2?0:1+(x<18?0:1)%(nc-1)
+    (x,r)=>Math.abs(x-17.5)*.8+Math.abs(r-rows/2)<rows/2?0:1+(x<18?0:1)%(nc-1),
+    (x,r)=>(Math.floor(x/5)+Math.floor(r/4)*2)%nc,
+    (x,r)=>Math.abs(Math.floor((x-17.5)/4)+Math.floor((r-rows/2)/3))%nc
   ];
-  const ok=n<1?[0,1,2,4]:[0,1,2,3,4,5,6];
+  const ok=n<1?[0,1,2,4]:[0,1,2,3,4,5,6,7,8];
   let f=pats[0];
   for(let k=0;k<14;k++){const p=pats[pick(ok)],seen=new Set();for(let x=0;x<TW;x++)for(let r=0;r<rows;r++)seen.add(p(x,r));if(seen.size===nc){f=p;break}}
-  tg=new Uint8Array(TW*TH);sh=new Uint8Array(TW*TH);const tot={};
-  for(let x=0;x<TW;x++)for(let r=0;r<rows;r++){const i=(TH-1-r)*TW+x,c=cols[f(x,r)];tg[i]=c;sh[i]=Math.random()*40|0;tot[c]=(tot[c]||0)+1}
+  tg=new Uint8Array(TW*TH);sh=new Uint8Array(TW*TH);const tot={},inic={};
+  gCols=cols;gF=f;
+  const fillRows=feed==='top'?rows:Math.max(4,rows>>1);
+  for(let x=0;x<TW;x++)for(let r=0;r<rows;r++){const i=(TH-1-r)*TW+x,c=cols[f(x,r)];tot[c]=(tot[c]||0)+1;if(r<fillRows){tg[i]=c;sh[i]=Math.random()*40|0;inic[c]=(inic[c]||0)+1}}
+  feedRem={};for(const c of cols)feedRem[c]=Math.max(0,tot[c]-(inic[c]||0));feedAcc=0;feedCnt=0;
   // blocos: livres na zona de cima, travados (com cadeado) na zona de baixo
   const pool=['P','H2','V2','H3','Q','La','Lb','V3','T'],occ=new Set(),raw=[];
   const place=(c,k,y0,y1,lk)=>{
@@ -109,7 +122,8 @@ function load(n,sd){
       if(cl.every(([dx,dy])=>!occ.has((x+dx)+','+(y+dy)))){cl.forEach(([dx,dy])=>occ.add((x+dx)+','+(y+dy)));raw.push({x,y,cells:cl,c,lk});return 1}}
     return 0};
   for(const c of cols)if(!place(c,pick(['H2','V2','Q','P']),0,FR-1,0))place(c,'P',0,FR-1,0);
-  for(let t=0;t<40&&occ.size<.52*COLS*FR;t++)place(pick(cols),pick(pool),0,FR-1,0);
+  const fa=n<8?.52:n<16?.48:.44;
+  for(let t=0;t<40&&occ.size<fa*COLS*FR;t++)place(pick(cols),pick(pool),0,FR-1,0);
   const a0=occ.size;
   for(let t=0;t<600&&occ.size-a0<.86*COLS*(BR-FR);t++)place(pick(cols),pick(pool),FR,BR-1,1);
   blocks=raw.map(o=>({c:o.c,x:o.x,y:o.y,rx:o.x,ry:o.y,cells:o.cells,fill:0,cap:0,done:false,t:0,lk:o.lk,key:null,kn:0,ut:0}));
@@ -123,10 +137,11 @@ function load(n,sd){
     bs.forEach((b,i)=>{b.cap=i<bs.length-1?Math.floor(tot[c]*b.cells.length/cc):tot[c]-acc;acc+=b.cap})}
   tl=Math.max(90,150-n*4);TL0=tl;hist=[];moves=0;mvUp();started=false;state='play';drag=null;undoBtn();$('rs').textContent='Reiniciar';rsArm=0;
   cv.width=CW;cv.height=TH*S+BR*CS;fit();
-  $('lv').textContent='Fase '+(n+1);
-  $('hint').textContent=n<1?'Bloco com cadeado só se mexe depois que o bloco de mesmo número ficar cheio.':n<2?'Planeje: qual bloco mover, e para onde, para liberar os outros?':'Toda fase é diferente, e a dificuldade só aumenta.';
+  $('lv').textContent=(mode==='day'?'📅 Desafio':mode==='inf'?'∞ '+(n-NLV+1):'Fase '+(n+1))+' · '+FG[feed];
+  $('hint').textContent=n<1?'Bloco com cadeado só se mexe depois que o bloco de mesmo número ficar cheio.':feed==='sides'?'A areia entra pelas laterais! Posicione os blocos no caminho do fluxo.':feed==='both'?'Areia cai de cima E entra pelas laterais — atenção aos dois fluxos.':n<2?'Planeje: qual bloco mover, e para onde, para liberar os outros?':'Toda fase é diferente, e a dificuldade só aumenta.';
   $('ov').classList.remove('on');
-  try{localStorage.setItem('sp3_lvl',n);localStorage.setItem('sp3_seed',sd)}catch(e){}
+  if(mode==='inf'){try{localStorage.setItem('sp3_inf',Math.max(+localStorage.getItem('sp3_inf')||0,n-NLV+1))}catch(e){}}
+  if(mode==='camp')try{localStorage.setItem('sp3_lvl',n);localStorage.setItem('sp3_seed',sd)}catch(e){}
   if(n===0){let seen=0;try{seen=localStorage.getItem('sp3_tut')}catch(e){}if(!seen){state='tut';$('ot').textContent='Como jogar';$('od').textContent='1) Arraste um bloco para uma casa livre. 2) Só recebe areia a cor que está embaixo dele. 3) Bloco com cadeado abre quando o de mesmo número enche.';$('btn').textContent='Entendi';$('btn2').style.display='none';$('ov').classList.remove('lose');$('ov').classList.add('on')}}
 }
 function can(b,nx,ny){
@@ -137,6 +152,18 @@ function can(b,nx,ny){
   return true
 }
 function sw(a,b){tg[b]=tg[a];tg[a]=0;const s=sh[a];sh[a]=sh[b];sh[b]=s}
+function driftPass(){
+  for(const d of[1,-1]){
+    if(d>0)for(let x=TW-2;x>=0;x--)for(let y=0;y<TH;y++){
+      const i=y*TW+x;if(!tg[i]||!(sh[i]&64))continue;const j=i+1;
+      if(!tg[j]){tg[j]=tg[i];sh[j]=sh[i];tg[i]=0;sh[i]=0}
+    }
+    else for(let x=1;x<TW;x++)for(let y=0;y<TH;y++){
+      const i=y*TW+x;if(!tg[i]||!(sh[i]&128))continue;const j=i-1;
+      if(!tg[j]){tg[j]=tg[i];sh[j]=sh[i];tg[i]=0;sh[i]=0}
+    }
+  }
+}
 function step(){
   const dir=fr&1?1:-1;
   for(let y=TH-2;y>=0;y--)for(let k=0;k<TW;k++){
@@ -144,6 +171,29 @@ function step(){
     const b=i+TW;if(!tg[b]){sw(i,b);continue}
     const a=Math.random()<.5?1:-1;
     for(const d of[a,-a]){const nx=x+d;if(nx<0||nx>=TW)continue;if(!tg[i+d]&&!tg[b+d]){sw(i,b+d);break}}
+  }
+}
+function feedGrain(){
+  let rem=0;for(const k in feedRem)rem+=feedRem[k];if(!rem||!gCols)return;
+  const cnt=feedCnt++;
+  const doSide=feed==='sides'||(feed==='both'&&cnt%2===0);
+  const pickRem=()=>{const o=Object.keys(feedRem).filter(c=>feedRem[c]>0);return o.length?pick(o):null};
+  if(!doSide){
+    for(let t=0;t<8;t++){
+      const x=ri(0,TW-1);let h=0;while(h<TH&&tg[(TH-1-h)*TW+x])h++;
+      if(h>=TH)continue;
+      let c=null;try{const w=gCols[gF(x,h)];if(w!=null&&feedRem[w]>0)c=w}catch(e){}
+      if(!c)c=pickRem();if(!c)return;
+      const i=(TH-1-h)*TW+x;tg[i]=c;sh[i]=Math.random()*40|0;feedRem[c]--;return;
+    }
+    return;
+  }
+  const left=(cnt>>1)%2===0;
+  for(let t=0;t<8;t++){
+    const x=left?0:TW-1,y=ri(0,TH-6);
+    if(tg[y*TW+x])continue;
+    const c=pickRem();if(!c)return;
+    tg[y*TW+x]=c;sh[y*TW+x]=(Math.random()*40|0)|(left?64:128);feedRem[c]--;return;
   }
 }
 // bloco encostado na caixa de areia recebe só os grãos da sua cor
@@ -171,7 +221,7 @@ function draw(now){
   cx.fillStyle='#0a171b';cx.fillRect(0,0,cv.width,cv.height);
   for(let i=0;i<TW*TH;i++){
     const v=tg[i];
-    if(v){const c=PAL[v][2],f=.82+sh[i]/110;tpx[i]=0xFF000000|Math.min(255,c[2]*f|0)<<16|Math.min(255,c[1]*f|0)<<8|Math.min(255,c[0]*f|0)}
+    if(v){const c=PAL[v][2],f=.82+(sh[i]&63)/110;tpx[i]=0xFF000000|Math.min(255,c[2]*f|0)<<16|Math.min(255,c[1]*f|0)<<8|Math.min(255,c[0]*f|0)}
     else tpx[i]=0xFF2B2616
   }
   tx.putImageData(timg,0,0);cx.imageSmoothingEnabled=false;cx.drawImage(tk,0,0,CW,TH*S);
@@ -205,17 +255,22 @@ function draw(now){
   }
 }
 function over(win){
-  state=win?'win':'lose';$('btn2').style.display='';$('ov').classList.toggle('lose',!win);
-  $('ot').textContent=win?'Fase concluída!':'Tempo esgotado';
-  $('od').textContent=win?statLine():'Tente de novo com outra ordem.';
-  $('btn').textContent=win?'Próxima fase':'Tentar de novo';
+  state=win?'win':'lose';$('btn2').style.display='';$('ov').classList.toggle('lose',!win);$('btn3').style.display=win?'block':'none';
+  $('ot').textContent=win?(mode==='day'?'Desafio do dia concluído!':mode==='inf'?'Nível ∞ '+(lvl-NLV+1)+'!':'Fase concluída!'):'Tempo esgotado';
+  let extra='';if(!win&&mode==='inf')extra='Recorde: ∞'+Math.max(+localStorage.getItem('sp3_inf')||0,lvl-NLV+1)+' · ';
+  $('od').textContent=win?statLine():extra+'Tente de novo com outra ordem.';
+  $('btn').textContent=win?(mode==='day'?'Voltar ao menu':'Próxima fase'):'Tentar de novo';
+  if(win&&mode==='day'){try{localStorage.setItem('sp3_daily',JSON.stringify({d:dayKey(),s:stars(),m:moves}))}catch(e){}}
   $('ov').classList.add('on')
 }
-$('btn').onclick=()=>{if(state==='pause'){togglePause();return}if(state==='tut'){try{localStorage.setItem('sp3_tut',1)}catch(e){}$('ov').classList.remove('on');$('btn2').style.display='';if($('menu').classList.contains('on'))state='menu';else state='play';return}if(state==='win')play(lvl+1,seedOf(lvl+1));else load(lvl,seed)};
+$('btn').onclick=()=>{if(state==='pause'){togglePause();return}if(state==='tut'){try{localStorage.setItem('sp3_tut',1)}catch(e){}$('ov').classList.remove('on');$('btn2').style.display='';if($('menu').classList.contains('on'))state='menu';else state='play';return}if(state==='win'){if(mode==='day'){showMenu();return}const nx=lvl+1,sd2=mode==='inf'?(Math.random()*1e9|0):seedOf(nx);play(nx,sd2,mode)}else load(lvl,seed)};
 $('mJ').onclick=()=>play(maxU(),seedOf(maxU()));$('mF').onclick=showMap;$('mB').onclick=showMenu;$('mn').onclick=showMenu;
 $('ud').onclick=undo;$('hn').onclick=hint;$('ps').onclick=togglePause;
 $('mH').onclick=()=>{if(state!=='menu')return;state='tut';$('ot').textContent='Como jogar';$('od').textContent='1) Arraste um bloco para uma casa livre. 2) Só recebe areia a cor que está embaixo dele. 3) Bloco com cadeado abre quando o de mesmo número enche.';$('btn').textContent='Entendi';$('btn2').style.display='none';$('ov').classList.remove('lose');$('ov').classList.add('on')};
 $('sd').onclick=()=>{snd=!snd;$('sd').textContent=snd?'🔊':'🔇';if(snd)beep(660,.05)};
+$('mI').onclick=()=>{if(state!=='menu')return;mode='inf';$('menu').classList.remove('on');$('hud').style.display='';load(NLV,Math.random()*1e9|0)};
+$('mD').onclick=()=>{if(state!=='menu')return;mode='day';$('menu').classList.remove('on');$('hud').style.display='';load(10,dayKey())};
+$('btn3').onclick=()=>{const t='Sand Pits — '+(mode==='day'?'Desafio do dia ':mode==='inf'?'∞ nível '+(lvl-NLV+1)+' ':'Fase '+(lvl+1)+' ')+String($('od').textContent).split(' · ')[0];try{if(navigator.share)navigator.share({title:'Sand Pits',text:t});else if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(t);$('hint').textContent='Resultado copiado!'}else{$('hint').textContent=t}}catch(e){$('hint').textContent=t}};
 $('btn2').onclick=()=>load(lvl,Math.random()*1e9|0);
 $('rs').onclick=()=>{if(state==='play'&&moves>0&&Date.now()-rsArm>2000){rsArm=Date.now();$('rs').textContent='Confirmar?';setTimeout(()=>{if(Date.now()-rsArm>=2000)$('rs').textContent='Reiniciar'},2100);return}load(lvl,seed)};
 // rede de segurança: se nenhum bloco solto consegue comer (cor errada embaixo, ou preso), um cadeado se quebra
@@ -236,7 +291,8 @@ function rescue(){
 function loop(now){
   const dt=Math.min(.05,(now-last)/1000);last=now;fr++;
   if(state==='play'){
-    step();step();eat();
+    driftPass();step();step();eat();
+    if(started){feedAcc+=dt*1000;if(feedAcc>=FEED_MS){feedAcc=0;feedGrain()}}
     if(fr%20===0&&started&&rescue())$('hint').textContent='Sem jogadas possíveis: um cadeado se quebrou!';
     if(started)tl-=dt;
     const s=Math.max(0,Math.ceil(tl));$('tm').textContent=Math.floor(s/60)+':'+String(s%60).padStart(2,'0');$('tm').classList.toggle('low',s<=10);
