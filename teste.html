@@ -67,7 +67,7 @@ try{lvl=Math.min(+localStorage.getItem('sp3_lvl')||0,NLV-1);seed=+localStorage.g
 if(!seed)seed=Math.random()*1e9|0;
 
 let hist=[],moves=0,TL0=1,snd=true,rsArm=0,mode='camp',feed='top',feedRem={},feedAcc=0,feedCnt=0,gCols=null,gF=null;
-const FEED_MS=85;
+const FEED_MS=105;
 const dayKey=()=>{const d=new Date();return d.getFullYear()*10000+(d.getMonth()+1)*100+d.getDate()};
 const FG={top:'⬇',sides:'⇄',both:'⬇⇄'};
 function beep(f,d){if(!snd)return;try{const A=window.AudioContext||window.webkitAudioContext;if(!A)return;window.ac=window.ac||new A();const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=f;g.gain.value=.06;o.connect(g);g.connect(ac.destination);o.start();o.stop(ac.currentTime+d)}catch(e){}}
@@ -111,9 +111,9 @@ function load(n,sd){
   for(let k=0;k<14;k++){const p=pats[pick(ok)],seen=new Set();for(let x=0;x<TW;x++)for(let r=0;r<rows;r++)seen.add(p(x,r));if(seen.size===nc){f=p;break}}
   tg=new Uint8Array(TW*TH);sh=new Uint8Array(TW*TH);const tot={},inic={};
   gCols=cols;gF=f;
-  const fillRows=feed==='top'?rows:Math.max(4,rows>>1);
+  const fillRows=feed==='top'?Math.min(TH,rows+2):Math.max(5,Math.round(rows*.65));
   for(let x=0;x<TW;x++)for(let r=0;r<rows;r++){const i=(TH-1-r)*TW+x,c=cols[f(x,r)];tot[c]=(tot[c]||0)+1;if(r<fillRows){tg[i]=c;sh[i]=Math.random()*40|0;inic[c]=(inic[c]||0)+1}}
-  feedRem={};for(const c of cols)feedRem[c]=Math.max(0,tot[c]-(inic[c]||0));feedAcc=0;feedCnt=0;
+  feedRem={};for(const c of cols)feedRem[c]=Math.max(0,tot[c]-(inic[c]||0))+(feed==='top'?0:Math.ceil(tot[c]*.1));feedAcc=0;feedCnt=0;
   // blocos: livres na zona de cima, travados (com cadeado) na zona de baixo
   const pool=['P','H2','V2','H3','Q','La','Lb','V3','T'],occ=new Set(),raw=[];
   const place=(c,k,y0,y1,lk)=>{
@@ -291,7 +291,7 @@ function rescue(){
 function loop(now){
   const dt=Math.min(.05,(now-last)/1000);last=now;fr++;
   if(state==='play'){
-    driftPass();step();step();eat();
+    if(!(fr&1))driftPass();step();step();eat();
     if(started){feedAcc+=dt*1000;if(feedAcc>=FEED_MS){feedAcc=0;feedGrain()}}
     if(fr%20===0&&started&&rescue())$('hint').textContent='Sem jogadas possíveis: um cadeado se quebrou!';
     if(started)tl-=dt;

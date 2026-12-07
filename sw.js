@@ -1,4 +1,4 @@
-const C = 'sand-pits-v2';
+const C = 'sand-pits-v3';
 const ASSETS = ['./', 'index.html', 'teste.html', 'manifest.json', 'icon.svg', 'sw.js'];
 
 self.addEventListener('install', e => {
