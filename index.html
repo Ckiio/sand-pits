@@ -37,6 +37,9 @@ canvas{touch-action:none;border-radius:10px;box-shadow:0 0 0 2px #2c4a52}
 .pb{background:var(--btn);color:#2a1d05;border:0;border-radius:14px;padding:14px 28px;font:inherit;font-size:18px;font-weight:700}.pb2{background:none;border:2px solid var(--dim);color:var(--ink);border-radius:14px;padding:12px 24px;font:inherit}#acts button{background:none;border:2px solid var(--dim);color:var(--ink);border-radius:10px;padding:4px 8px;font:inherit;font-size:14px}#acts button:disabled{opacity:.35}
 #btn{background:var(--btn);color:#2a1d05;border:0;border-radius:14px;padding:14px 28px;font:inherit;font-size:18px;font-weight:700}
 #btn3{display:none;background:none;border:2px solid var(--btn);color:var(--btn);border-radius:14px;padding:10px 20px;font:inherit}
+@keyframes pop{0%{transform:scale(0);opacity:0}70%{transform:scale(1.5)}100%{transform:scale(1);opacity:1}}
+@keyframes fadein{to{opacity:1}}
+.st{display:inline-block;animation:pop .35s both}
 .scr{overflow:auto}
 #grid{grid-template-columns:repeat(5,58px);gap:8px;margin:auto}
 .lv{width:58px;height:58px;font-size:16px}
@@ -67,7 +70,8 @@ try{lvl=Math.min(+localStorage.getItem('sp3_lvl')||0,NLV-1);seed=+localStorage.g
 if(!seed)seed=Math.random()*1e9|0;
 
 let hist=[],moves=0,TL0=1,snd=true,rsArm=0,mode='camp',feed='top',feedRem={},feedAcc=0,feedCnt=0,gCols=null,gF=null;
-const FEED_MS=105;
+const FEED_MS=105,EMIT_Y=4;
+let lastFeed=[0,0],parts=[];
 const dayKey=()=>{const d=new Date();return d.getFullYear()*10000+(d.getMonth()+1)*100+d.getDate()};
 const FG={top:'⬇',sides:'⇄',both:'⬇⇄'};
 function beep(f,d){if(!snd)return;try{const A=window.AudioContext||window.webkitAudioContext;if(!A)return;window.ac=window.ac||new A();const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=f;g.gain.value=.06;o.connect(g);g.connect(ac.destination);o.start();o.stop(ac.currentTime+d)}catch(e){}}
@@ -85,7 +89,7 @@ function seedOf(n){return 1000+n*37}
 function statLine(){const st=stars();const best=bestOf();const k=String(lvl);const prev=best[k]||{m:1e9,s:0};if(mode!=='day'){best[k]={m:Math.min(moves,prev.m),t:Math.round(TL0-tl),s:Math.max(st,prev.s)};try{localStorage.setItem('sp3_best',JSON.stringify(best));if(mode==='camp'&&lvl+1>maxU())localStorage.setItem('sp3_max',Math.min(lvl+1,NLV-1))}catch(e){}}return (mode==='day'?'📅 ':mode==='inf'?'∞ ':'')+'★'.repeat(st)+'☆'.repeat(3-st)+' · '+moves+' jogadas · tempo restante: '+Math.max(0,Math.ceil(tl))+'s'+(st===3?' · perfeito!':'')+(mode!=='day'&&moves<=prev.m&&moves>0?' · novo recorde de jogadas!':'')}
 function bestOf(){try{return JSON.parse(localStorage.getItem('sp3_best')||'{}')||{}}catch(e){return {}}}
 function play(n,sd,md){mode=md||'camp';$('menu').classList.remove('on');$('map').classList.remove('on');$('hud').style.display='';load(n,sd)}
-function showMenu(){state='menu';mode='camp';$('hud').style.display='none';$('map').classList.remove('on');$('ov').classList.remove('on');const b=bestOf();let tot=0;for(let k=0;k<NLV;k++)tot+=(b[k]&&b[k].s)||0;$('tot').textContent='★ '+tot+' / '+(NLV*3);$('mJ').textContent='Jogar fase '+(maxU()+1);let inf=0;try{inf=+localStorage.getItem('sp3_inf')||0}catch(e){}$('mI').textContent='∞ Infinito'+(inf>1?' · recorde ∞'+inf:'');let dd=null;try{dd=JSON.parse(localStorage.getItem('sp3_daily')||'null')}catch(e){}$('mD').textContent='📅 Desafio do dia'+(dd&&dd.d===dayKey()?' ✓':'');$('menu').classList.add('on')}
+function showMenu(){state='menu';mode='camp';$('hud').style.display='none';$('map').classList.remove('on');$('ov').classList.remove('on');$('ov').style.background='';$('btn3').style.display='none';const b=bestOf();let tot=0;for(let k=0;k<NLV;k++)tot+=(b[k]&&b[k].s)||0;$('tot').textContent='★ '+tot+' / '+(NLV*3);$('mJ').textContent='Jogar fase '+(maxU()+1);let inf=0;try{inf=+localStorage.getItem('sp3_inf')||0}catch(e){}$('mI').textContent='∞ Infinito'+(inf>1?' · recorde ∞'+inf:'');let dd=null;try{dd=JSON.parse(localStorage.getItem('sp3_daily')||'null')}catch(e){}$('mD').textContent='📅 Desafio do dia'+(dd&&dd.d===dayKey()?' ✓':'');$('menu').classList.add('on')}
 function showMap(){const b=bestOf(),mu=maxU();$('menu').classList.remove('on');$('grid').innerHTML='';for(let k=0;k<NLV;k++){const c=document.createElement('button');const sv=(b[k]&&b[k].s)||0;c.className='lv'+(k>mu?' lock':'');c.innerHTML=(k+1)+'<small>'+(k>mu?'🔒':'★'.repeat(sv)+'☆'.repeat(3-sv))+'</small>';if(k<=mu)c.onclick=()=>play(k,seedOf(k));$('grid').appendChild(c)}$('map').classList.add('on')}
 
 function load(n,sd){
@@ -107,13 +111,34 @@ function load(n,sd){
     (x,r)=>Math.abs(Math.floor((x-17.5)/4)+Math.floor((r-rows/2)/3))%nc
   ];
   const ok=n<1?[0,1,2,4]:[0,1,2,3,4,5,6,7,8];
+  const hf=Math.round(rows*.4);
   let f=pats[0];
-  for(let k=0;k<14;k++){const p=pats[pick(ok)],seen=new Set();for(let x=0;x<TW;x++)for(let r=0;r<rows;r++)seen.add(p(x,r));if(seen.size===nc){f=p;break}}
-  tg=new Uint8Array(TW*TH);sh=new Uint8Array(TW*TH);const tot={},inic={};
+  for(let k=0;k<14;k++){const p=pats[pick(ok)],seen=new Set();for(let x=0;x<TW;x++)for(let r=0;r<rows+4;r++){if(feed==='sides'&&!(x<17||x>=TW-17))continue;if(feed==='both'&&!(r<hf||x<17||x>=TW-17))continue;seen.add(p(x,r))}if(seen.size===nc){f=p;break}}
+  tg=new Uint8Array(TW*TH);sh=new Uint8Array(TW*TH);const tot={};
   gCols=cols;gF=f;
-  const fillRows=feed==='top'?Math.min(TH,rows+2):Math.max(5,Math.round(rows*.65));
-  for(let x=0;x<TW;x++)for(let r=0;r<rows;r++){const i=(TH-1-r)*TW+x,c=cols[f(x,r)];tot[c]=(tot[c]||0)+1;if(r<fillRows){tg[i]=c;sh[i]=Math.random()*40|0;inic[c]=(inic[c]||0)+1}}
-  feedRem={};for(const c of cols)feedRem[c]=Math.max(0,tot[c]-(inic[c]||0))+(feed==='top'?0:Math.ceil(tot[c]*.1));feedAcc=0;feedCnt=0;
+  const put=(x,r,cnt)=>{if(x<0||x>=TW||r<0||r>=TH)return false;const i=(TH-1-r)*TW+x;if(tg[i])return false;const c=cols[f(x,r)];tg[i]=c;sh[i]=Math.random()*40|0;if(cnt)tot[c]=(tot[c]||0)+1;return true};
+  if(feed==='top'){
+    const rMax=Math.min(TH,rows+2);
+    for(let x=0;x<TW;x++)for(let r=0;r<rMax;r++)put(x,r,r<rows);
+  }else{
+    const base=feed==='sides'?rows*16:36*hf+16*(rows-hf);
+    const target=Math.round(base*1.1);
+    let rem1=base,rem2=target-base;
+    if(feed==='both')for(let x=0;x<TW;x++)for(let r=0;r<hf;r++)if(put(x,r,true))rem1--;
+    const ringT=feed==='sides'?target:target-36*hf;
+    const H=Math.max(2,Math.ceil((Math.sqrt(4*Math.max(1,ringT)+1)-1)/2));
+    const r0=feed==='both'?hf:0;
+    for(let d=0;d<TW&&rem1+rem2>0;d++){
+      const hd=H-d;if(hd<=0)break;
+      for(const x of[d,TW-1-d]){
+        for(let r=r0;r<r0+hd&&rem1+rem2>0;r++){
+          const cnt=rem1>0;
+          if(put(x,r,cnt)){if(cnt)rem1--;else rem2--}
+        }
+      }
+    }
+  }
+  feedRem={};for(const c of cols)feedRem[c]=0;feedAcc=0;feedCnt=0;
   // blocos: livres na zona de cima, travados (com cadeado) na zona de baixo
   const pool=['P','H2','V2','H3','Q','La','Lb','V3','T'],occ=new Set(),raw=[];
   const place=(c,k,y0,y1,lk)=>{
@@ -138,11 +163,11 @@ function load(n,sd){
   tl=Math.max(90,150-n*4);TL0=tl;hist=[];moves=0;mvUp();started=false;state='play';drag=null;undoBtn();$('rs').textContent='Reiniciar';rsArm=0;
   cv.width=CW;cv.height=TH*S+BR*CS;fit();
   $('lv').textContent=(mode==='day'?'📅 Desafio':mode==='inf'?'∞ '+(n-NLV+1):'Fase '+(n+1))+' · '+FG[feed];
-  $('hint').textContent=n<1?'Bloco com cadeado só se mexe depois que o bloco de mesmo número ficar cheio.':feed==='sides'?'A areia entra pelas laterais! Posicione os blocos no caminho do fluxo.':feed==='both'?'Areia cai de cima E entra pelas laterais — atenção aos dois fluxos.':n<2?'Planeje: qual bloco mover, e para onde, para liberar os outros?':'Toda fase é diferente, e a dificuldade só aumenta.';
-  $('ov').classList.remove('on');
+  $('hint').textContent=n<1?'Bloco com cadeado só se mexe depois que o bloco de mesmo número ficar cheio.':feed==='sides'?'A areia já está empilhada nas laterais — encha os blocos com ela!':feed==='both'?'Caixa de areia no meio E pilhas nas laterais — use as duas!':n<2?'Planeje: qual bloco mover, e para onde, para liberar os outros?':'Toda fase é diferente, e a dificuldade só aumenta.';
+  $('ov').classList.remove('on');$('ov').style.background='';$('btn3').style.display='none';
   if(mode==='inf'){try{localStorage.setItem('sp3_inf',Math.max(+localStorage.getItem('sp3_inf')||0,n-NLV+1))}catch(e){}}
   if(mode==='camp')try{localStorage.setItem('sp3_lvl',n);localStorage.setItem('sp3_seed',sd)}catch(e){}
-  if(n===0){let seen=0;try{seen=localStorage.getItem('sp3_tut')}catch(e){}if(!seen){state='tut';$('ot').textContent='Como jogar';$('od').textContent='1) Arraste um bloco para uma casa livre. 2) Só recebe areia a cor que está embaixo dele. 3) Bloco com cadeado abre quando o de mesmo número enche.';$('btn').textContent='Entendi';$('btn2').style.display='none';$('ov').classList.remove('lose');$('ov').classList.add('on')}}
+  if(n===0){let seen=0;try{seen=localStorage.getItem('sp3_tut')}catch(e){}if(!seen){state='tut';$('ot').textContent='Como jogar';$('od').textContent='1) Arraste um bloco para uma casa livre. 2) Só recebe areia a cor que está embaixo dele. 3) Bloco com cadeado abre quando o de mesmo número enche. 4) Nas fases ⇄ a areia já está empilhada nas laterais!';$('btn').textContent='Entendi';$('btn2').style.display='none';$('ov').classList.remove('lose');$('ov').classList.add('on')}}
 }
 function can(b,nx,ny){
   for(const [dx,dy] of b.cells){
@@ -173,6 +198,11 @@ function step(){
     for(const d of[a,-a]){const nx=x+d;if(nx<0||nx>=TW)continue;if(!tg[i+d]&&!tg[b+d]){sw(i,b+d);break}}
   }
 }
+function burst(px,py,cc,n){
+  const pal={3:[238,90,79],4:[60,141,222],5:[67,192,107],6:[242,194,48]};
+  const col=pal[cc]||[242,201,143];
+  for(let i=0;i<n;i++)parts.push({x:px,y:py,vx:(Math.random()-.5)*280,vy:-Math.random()*240-60,l:.5+Math.random()*.5,c:col});
+}
 function feedGrain(){
   let rem=0;for(const k in feedRem)rem+=feedRem[k];if(!rem||!gCols)return;
   const cnt=feedCnt++;
@@ -189,11 +219,13 @@ function feedGrain(){
     return;
   }
   const left=(cnt>>1)%2===0;
-  for(let t=0;t<8;t++){
-    const x=left?0:TW-1,y=ri(0,TH-6);
-    if(tg[y*TW+x])continue;
+  for(const y of[EMIT_Y,EMIT_Y+1,EMIT_Y-1,EMIT_Y+2,EMIT_Y-2]){
+    if(y<0||y>=TH)continue;
+    const i=y*TW+(left?0:TW-1);
+    if(tg[i])continue;
     const c=pickRem();if(!c)return;
-    tg[y*TW+x]=c;sh[y*TW+x]=(Math.random()*40|0)|(left?64:128);feedRem[c]--;return;
+    tg[i]=c;sh[i]=(Math.random()*40|0)|(left?64:128);feedRem[c]--;
+    lastFeed[left?0:1]=performance.now();return;
   }
 }
 // bloco encostado na caixa de areia recebe só os grãos da sua cor
@@ -204,7 +236,7 @@ function eat(){
       if(b.y+dy!==0)continue;const c0=(b.x+dx)*6;
       for(let g=0;g<6&&b.fill<b.cap;g++){const i=(TH-1)*TW+c0+g;if(tg[i]===b.c){tg[i]=0;b.fill++}}
     }
-    if(b.fill>=b.cap){b.done=true;b.t=performance.now();blocks.forEach(o=>{if(o.key===b)o.ut=b.t});if(navigator.vibrate)navigator.vibrate(25)}
+    if(b.fill>=b.cap){b.done=true;b.t=performance.now();blocks.forEach(o=>{if(o.key===b)o.ut=b.t});let px=0,py=0;for(const [dx,dy] of b.cells){px+=(b.x+dx)*CS+CS/2;py=TH*S+(b.y+dy)*CS+CS/2}burst(px/b.cells.length,py/b.cells.length,b.c,16);if(navigator.vibrate)navigator.vibrate(25)}
   }
 }
 function cellR(b,dx,dy,ins){
@@ -253,12 +285,23 @@ function draw(now){
     if(b.ut&&now-b.ut<450){cx.globalAlpha=.6*(1-(now-b.ut)/450);cx.fillStyle='#fff';for(const [dx,dy] of b.cells){const r=cellR(b,dx,dy,3);cx.fillRect(...r)}}
     cx.restore();cx.globalAlpha=1
   }
+  for(const p of parts){cx.globalAlpha=Math.max(0,Math.min(1,p.l*2));cx.fillStyle='rgb('+p.c[0]+','+p.c[1]+','+p.c[2]+')';cx.fillRect(p.x-3,p.y-3,6,6)}
+  cx.globalAlpha=1;
 }
 function over(win){
   state=win?'win':'lose';$('btn2').style.display='';$('ov').classList.toggle('lose',!win);$('btn3').style.display=win?'block':'none';
+  $('ov').style.background=win?'rgba(16,36,42,.62)':'';
   $('ot').textContent=win?(mode==='day'?'Desafio do dia concluído!':mode==='inf'?'Nível ∞ '+(lvl-NLV+1)+'!':'Fase concluída!'):'Tempo esgotado';
   let extra='';if(!win&&mode==='inf')extra='Recorde: ∞'+Math.max(+localStorage.getItem('sp3_inf')||0,lvl-NLV+1)+' · ';
-  $('od').textContent=win?statLine():extra+'Tente de novo com outra ordem.';
+  if(win){
+    const txt=statLine(),mm=txt.match(/^([★☆]+)([\s\S]*)$/);
+    if(mm){let h='';for(let i=0;i<mm[1].length;i++)h+='<span class="st" style="animation-delay:'+(i*.3)+'s">'+mm[1][i]+'</span>';
+      $('od').innerHTML=h+'<span style="opacity:0;animation:fadein .4s '+(mm[1].length*.3)+'s forwards">'+mm[2].replace(/&/g,'&amp;').replace(/</g,'&lt;')+'</span>';
+      mm[1].split('').forEach((ch,i)=>{if(ch==='★')setTimeout(()=>beep(740+i*180,.1),i*300)})}
+    else $('od').textContent=txt;
+    const cs=[[238,90,79],[60,141,222],[67,192,107],[242,194,48]];
+    for(let i=0;i<60;i++)parts.push({x:Math.random()*CW,y:-Math.random()*120,vx:(Math.random()-.5)*90,vy:50+Math.random()*130,l:1.1+Math.random()*.9,c:cs[Math.random()*4|0]});
+  } else $('od').textContent=extra+'Tente de novo com outra ordem.';
   $('btn').textContent=win?(mode==='day'?'Voltar ao menu':'Próxima fase'):'Tentar de novo';
   if(win&&mode==='day'){try{localStorage.setItem('sp3_daily',JSON.stringify({d:dayKey(),s:stars(),m:moves}))}catch(e){}}
   $('ov').classList.add('on')
@@ -266,7 +309,7 @@ function over(win){
 $('btn').onclick=()=>{if(state==='pause'){togglePause();return}if(state==='tut'){try{localStorage.setItem('sp3_tut',1)}catch(e){}$('ov').classList.remove('on');$('btn2').style.display='';if($('menu').classList.contains('on'))state='menu';else state='play';return}if(state==='win'){if(mode==='day'){showMenu();return}const nx=lvl+1,sd2=mode==='inf'?(Math.random()*1e9|0):seedOf(nx);play(nx,sd2,mode)}else load(lvl,seed)};
 $('mJ').onclick=()=>play(maxU(),seedOf(maxU()));$('mF').onclick=showMap;$('mB').onclick=showMenu;$('mn').onclick=showMenu;
 $('ud').onclick=undo;$('hn').onclick=hint;$('ps').onclick=togglePause;
-$('mH').onclick=()=>{if(state!=='menu')return;state='tut';$('ot').textContent='Como jogar';$('od').textContent='1) Arraste um bloco para uma casa livre. 2) Só recebe areia a cor que está embaixo dele. 3) Bloco com cadeado abre quando o de mesmo número enche.';$('btn').textContent='Entendi';$('btn2').style.display='none';$('ov').classList.remove('lose');$('ov').classList.add('on')};
+$('mH').onclick=()=>{if(state!=='menu')return;state='tut';$('ot').textContent='Como jogar';$('od').textContent='1) Arraste um bloco para uma casa livre. 2) Só recebe areia a cor que está embaixo dele. 3) Bloco com cadeado abre quando o de mesmo número enche. 4) Nas fases ⇄ a areia já está empilhada nas laterais!';$('btn').textContent='Entendi';$('btn2').style.display='none';$('ov').classList.remove('lose');$('ov').classList.add('on')};
 $('sd').onclick=()=>{snd=!snd;$('sd').textContent=snd?'🔊':'🔇';if(snd)beep(660,.05)};
 $('mI').onclick=()=>{if(state!=='menu')return;mode='inf';$('menu').classList.remove('on');$('hud').style.display='';load(NLV,Math.random()*1e9|0)};
 $('mD').onclick=()=>{if(state!=='menu')return;mode='day';$('menu').classList.remove('on');$('hud').style.display='';load(10,dayKey())};
@@ -290,6 +333,7 @@ function rescue(){
 }
 function loop(now){
   const dt=Math.min(.05,(now-last)/1000);last=now;fr++;
+  for(let i=parts.length-1;i>=0;i--){const p=parts[i];p.vy+=520*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.l-=dt;if(p.l<=0||p.y>cv.height+30)parts.splice(i,1)}
   if(state==='play'){
     if(!(fr&1))driftPass();step();step();eat();
     if(started){feedAcc+=dt*1000;if(feedAcc>=FEED_MS){feedAcc=0;feedGrain()}}
