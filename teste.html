@@ -111,13 +111,34 @@ function load(n,sd){
     (x,r)=>Math.abs(Math.floor((x-17.5)/4)+Math.floor((r-rows/2)/3))%nc
   ];
   const ok=n<1?[0,1,2,4]:[0,1,2,3,4,5,6,7,8];
+  const hf=Math.round(rows*.4);
   let f=pats[0];
-  for(let k=0;k<14;k++){const p=pats[pick(ok)],seen=new Set();for(let x=0;x<TW;x++)for(let r=0;r<rows;r++)seen.add(p(x,r));if(seen.size===nc){f=p;break}}
-  tg=new Uint8Array(TW*TH);sh=new Uint8Array(TW*TH);const tot={},inic={};
+  for(let k=0;k<14;k++){const p=pats[pick(ok)],seen=new Set();for(let x=0;x<TW;x++)for(let r=0;r<rows+4;r++){if(feed==='sides'&&!(x<17||x>=TW-17))continue;if(feed==='both'&&!(r<hf||x<17||x>=TW-17))continue;seen.add(p(x,r))}if(seen.size===nc){f=p;break}}
+  tg=new Uint8Array(TW*TH);sh=new Uint8Array(TW*TH);const tot={};
   gCols=cols;gF=f;
-  const fillRows=feed==='top'?Math.min(TH,rows+2):Math.max(5,Math.round(rows*.65));
-  for(let x=0;x<TW;x++)for(let r=0;r<rows;r++){const i=(TH-1-r)*TW+x,c=cols[f(x,r)];tot[c]=(tot[c]||0)+1;if(r<fillRows){tg[i]=c;sh[i]=Math.random()*40|0;inic[c]=(inic[c]||0)+1}}
-  feedRem={};for(const c of cols)feedRem[c]=Math.max(0,tot[c]-(inic[c]||0))+(feed==='top'?0:Math.ceil(tot[c]*.1));feedAcc=0;feedCnt=0;
+  const put=(x,r,cnt)=>{if(x<0||x>=TW||r<0||r>=TH)return false;const i=(TH-1-r)*TW+x;if(tg[i])return false;const c=cols[f(x,r)];tg[i]=c;sh[i]=Math.random()*40|0;if(cnt)tot[c]=(tot[c]||0)+1;return true};
+  if(feed==='top'){
+    const rMax=Math.min(TH,rows+2);
+    for(let x=0;x<TW;x++)for(let r=0;r<rMax;r++)put(x,r,r<rows);
+  }else{
+    const base=feed==='sides'?rows*16:36*hf+16*(rows-hf);
+    const target=Math.round(base*1.1);
+    let rem1=base,rem2=target-base;
+    if(feed==='both')for(let x=0;x<TW;x++)for(let r=0;r<hf;r++)if(put(x,r,true))rem1--;
+    const ringT=feed==='sides'?target:target-36*hf;
+    const H=Math.max(2,Math.ceil((Math.sqrt(4*Math.max(1,ringT)+1)-1)/2));
+    const r0=feed==='both'?hf:0;
+    for(let d=0;d<TW&&rem1+rem2>0;d++){
+      const hd=H-d;if(hd<=0)break;
+      for(const x of[d,TW-1-d]){
+        for(let r=r0;r<r0+hd&&rem1+rem2>0;r++){
+          const cnt=rem1>0;
+          if(put(x,r,cnt)){if(cnt)rem1--;else rem2--}
+        }
+      }
+    }
+  }
+  feedRem={};for(const c of cols)feedRem[c]=0;feedAcc=0;feedCnt=0;
   // blocos: livres na zona de cima, travados (com cadeado) na zona de baixo
   const pool=['P','H2','V2','H3','Q','La','Lb','V3','T'],occ=new Set(),raw=[];
   const place=(c,k,y0,y1,lk)=>{
@@ -142,7 +163,7 @@ function load(n,sd){
   tl=Math.max(90,150-n*4);TL0=tl;hist=[];moves=0;mvUp();started=false;state='play';drag=null;undoBtn();$('rs').textContent='Reiniciar';rsArm=0;
   cv.width=CW;cv.height=TH*S+BR*CS;fit();
   $('lv').textContent=(mode==='day'?'📅 Desafio':mode==='inf'?'∞ '+(n-NLV+1):'Fase '+(n+1))+' · '+FG[feed];
-  $('hint').textContent=n<1?'Bloco com cadeado só se mexe depois que o bloco de mesmo número ficar cheio.':feed==='sides'?'A areia entra pelos bicos das laterais! Posicione os blocos no caminho do fluxo.':feed==='both'?'Areia cai de cima E pelos bicos laterais — atenção aos dois fluxos.':n<2?'Planeje: qual bloco mover, e para onde, para liberar os outros?':'Toda fase é diferente, e a dificuldade só aumenta.';
+  $('hint').textContent=n<1?'Bloco com cadeado só se mexe depois que o bloco de mesmo número ficar cheio.':feed==='sides'?'A areia já está empilhada nas laterais — encha os blocos com ela!':feed==='both'?'Caixa de areia no meio E pilhas nas laterais — use as duas!':n<2?'Planeje: qual bloco mover, e para onde, para liberar os outros?':'Toda fase é diferente, e a dificuldade só aumenta.';
   $('ov').classList.remove('on');$('ov').style.background='';
   if(mode==='inf'){try{localStorage.setItem('sp3_inf',Math.max(+localStorage.getItem('sp3_inf')||0,n-NLV+1))}catch(e){}}
   if(mode==='camp')try{localStorage.setItem('sp3_lvl',n);localStorage.setItem('sp3_seed',sd)}catch(e){}
@@ -228,21 +249,6 @@ function lockIcon(X,Y,n){
   cx.beginPath();cx.roundRect(-11,-3,22,17,4);cx.fill();cx.beginPath();cx.arc(0,-3,7,Math.PI,0);cx.stroke();
   cx.fillStyle='#2c3b41';cx.font='700 13px sans-serif';cx.textAlign='center';cx.fillText(n,0,11);cx.restore()
 }
-function emitDraw(now){
-  if(feed==='top')return;
-  for(const side of[0,1]){
-    const L=side===0,glow=now-lastFeed[side]<350;
-    const X=L?2:TW*S-30,Y=EMIT_Y*S-14;
-    cx.save();
-    cx.fillStyle='rgba(44,59,65,.85)';cx.strokeStyle=glow?'#f4b942':'#6f8c93';cx.lineWidth=3;
-    cx.beginPath();cx.roundRect(X,Y,28,48,8);cx.fill();cx.stroke();
-    cx.fillStyle='#e8b874';cx.beginPath();cx.roundRect(X+6,Y+8,16,32,6);cx.fill();
-    cx.fillStyle='#2c3b41';cx.strokeStyle=glow?'#f4b942':'#6f8c93';cx.lineWidth=2;
-    const SX=L?26:TW*S-40,SY=EMIT_Y*S-3;
-    cx.beginPath();cx.roundRect(SX,SY,14,16,4);cx.fill();cx.stroke();
-    cx.restore();
-  }
-}
 function draw(now){
   cx.fillStyle='#0a171b';cx.fillRect(0,0,cv.width,cv.height);
   for(let i=0;i<TW*TH;i++){
@@ -251,7 +257,6 @@ function draw(now){
     else tpx[i]=0xFF2B2616
   }
   tx.putImageData(timg,0,0);cx.imageSmoothingEnabled=false;cx.drawImage(tk,0,0,CW,TH*S);
-  emitDraw(now);
   cx.fillStyle='#16262b';
   for(let y=0;y<BR;y++)for(let x=0;x<COLS;x++){cx.beginPath();cx.roundRect(x*CS+3,TH*S+y*CS+3,CS-6,CS-6,8);cx.fill()}
   cx.fillStyle='#6f8c93';
