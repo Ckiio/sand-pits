@@ -54,19 +54,47 @@ canvas{touch-action:none;border-radius:10px;box-shadow:0 0 0 2px #2c4a52}
 <div id="hint"></div>
 <script>
 const TW=36,TH=20,S=10,CS=60,COLS=6,CW=TW*S;
-// 3 vermelho, 4 azul, 5 verde, 6 amarelo: [borda, fundo, areia rgb]
-const PAL={3:['#ee5a4f','#4a1f1c',[238,90,79]],4:['#3c8dde','#17304a',[60,141,222]],5:['#43c06b','#14391f',[67,192,107]],6:['#f2c230','#483a0c',[242,194,48]]};
+// 3 vermelho, 4 azul, 5 verde, 6 amarelo, 7 roxo, 8 laranja: [borda, fundo, areia rgb]
+const PAL={3:['#ee5a4f','#4a1f1c',[238,90,79]],4:['#3c8dde','#17304a',[60,141,222]],5:['#43c06b','#14391f',[67,192,107]],6:['#f2c230','#483a0c',[242,194,48]],7:['#a465d6','#3a1f4d',[164,101,214]],8:['#ff8c42','#4a2a12',[255,140,66]]};
 const SH={P:[[0,0]],H2:[[0,0],[1,0]],V2:[[0,0],[0,1]],H3:[[0,0],[1,0],[2,0]],Q:[[0,0],[1,0],[0,1],[1,1]],La:[[0,0],[1,0],[1,1]],Lb:[[0,0],[1,0],[0,1]],V3:[[0,0],[0,1],[0,2]],T:[[0,0],[1,0],[2,0],[1,1]]};
 let R=Math.random,seed=0;
 const mk=s=>{let a=s>>>0;return()=>{a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}};
 const ri=(a,b)=>a+Math.floor(R()*(b-a+1)),pick=a=>a[Math.floor(R()*a.length)];
 const shuf=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.floor(R()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
 const $=id=>document.getElementById(id),cv=$('c'),cx=cv.getContext('2d');
-const tk=document.createElement('canvas');tk.width=TW;tk.height=TH;
-const tx=tk.getContext('2d'),timg=tx.createImageData(TW,TH),tpx=new Uint32Array(timg.data.buffer);
-let tg,sh,blocks,BR,tl,state,lvl=0,fr=0,drag=null,started,last=performance.now();
+const TMAX=TH+48;
+const tk=document.createElement('canvas');tk.width=TW;tk.height=TMAX;
+const tx=tk.getContext('2d'),timg=tx.createImageData(TW,TMAX),tpx=new Uint32Array(timg.data.buffer);
+let tg,sh,sm,okCell,tanks=[],SAND_H=TH,blocks,BR,tl,state,lvl=0,fr=0,drag=null,started,last=performance.now();
 const NLV=30;
-try{lvl=Math.min(+localStorage.getItem('sp3_lvl')||0,NLV-1);seed=+localStorage.getItem('sp3_seed')||0}catch(e){}
+const SAVEK='sp3_save';let SV=null;
+function svLoad(){
+  if(SV)return SV;
+  try{const raw=localStorage.getItem(SAVEK);if(raw){const o=JSON.parse(raw);if(o&&typeof o==='object')SV=o}}catch(e){}
+  if(!SV){
+    const j=(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k));return v==null?d:v}catch(e){return d}};
+    SV={v:1,lvl:+localStorage.getItem('sp3_lvl')||0,seed:+localStorage.getItem('sp3_seed')||0,
+        best:j('sp3_best',{}),max:+localStorage.getItem('sp3_max')||0,
+        tut:localStorage.getItem('sp3_tut')?1:0,inf:+localStorage.getItem('sp3_inf')||0,
+        daily:j('sp3_daily',null)};
+  }
+  if(!SV.v)SV.v=1;
+  return SV;
+}
+function svSave(){
+  const S=svLoad();
+  try{
+    localStorage.setItem(SAVEK,JSON.stringify(S));
+    localStorage.setItem('sp3_lvl',S.lvl||0);localStorage.setItem('sp3_seed',S.seed||0);
+    localStorage.setItem('sp3_best',JSON.stringify(S.best||{}));
+    localStorage.setItem('sp3_max',S.max||0);
+    if(S.tut)localStorage.setItem('sp3_tut','1');
+    if(S.inf)localStorage.setItem('sp3_inf',S.inf);
+    if(S.daily)localStorage.setItem('sp3_daily',JSON.stringify(S.daily));
+  }catch(e){}
+}
+try{lvl=Math.min(svLoad().lvl||0,NLV-1);seed=svLoad().seed||0}catch(e){}
+svSave();
 if(!seed)seed=Math.random()*1e9|0;
 
 let hist=[],moves=0,TL0=1,snd=true,rsArm=0,mode='camp',feed='top',feedRem={},feedAcc=0,feedCnt=0,gCols=null,gF=null;
@@ -82,21 +110,21 @@ function togglePause(){
   if(state==='play'){state='pause';$('ot').textContent='Pausado';$('od').textContent='O tempo também está parado.';$('btn').textContent='Continuar';$('btn2').style.display='none';$('ps').textContent='Continuar';$('ov').classList.remove('lose');$('ov').classList.add('on')}
   else if(state==='pause'){state='play';$('ov').classList.remove('on');$('ps').textContent='Pausa'}
 }
-function hint(){if(state!=='play')return;const bs=new Set();for(let i=(TH-1)*TW;i<TH*TW;i++)if(tg[i])bs.add(tg[i]);const c=blocks.find(b=>!b.done&&!(b.key&&!b.key.done)&&bs.has(b.c));if(c)c.hint=performance.now()+2500;else $('hint').textContent='Nenhum bloco livre combina com a areia de baixo agora.'}
+function hint(){if(state!=='play')return;const bs=new Set();for(let i=(TH-1)*TW;i<TH*TW;i++)if(tg[i])bs.add(tg[i]);for(let i=TH*TW;i<TW*SAND_H;i++)if(tg[i])bs.add(tg[i]);const c=blocks.find(b=>!b.done&&!(b.key&&!b.key.done)&&bs.has(b.c));if(c)c.hint=performance.now()+2500;else $('hint').textContent='Nenhum bloco livre combina com a areia de baixo agora.'}
 function stars(){const t=tl/TL0;return 1+(t>=.3?1:0)+(t>=.6?1:0)}
-function maxU(){try{return +localStorage.getItem('sp3_max')||0}catch(e){return 0}}
+function maxU(){return svLoad().max||0}
 function seedOf(n){return 1000+n*37}
-function statLine(){const st=stars();const best=bestOf();const k=String(lvl);const prev=best[k]||{m:1e9,s:0};if(mode!=='day'){best[k]={m:Math.min(moves,prev.m),t:Math.round(TL0-tl),s:Math.max(st,prev.s)};try{localStorage.setItem('sp3_best',JSON.stringify(best));if(mode==='camp'&&lvl+1>maxU())localStorage.setItem('sp3_max',Math.min(lvl+1,NLV-1))}catch(e){}}return (mode==='day'?'📅 ':mode==='inf'?'∞ ':'')+'★'.repeat(st)+'☆'.repeat(3-st)+' · '+moves+' jogadas · tempo restante: '+Math.max(0,Math.ceil(tl))+'s'+(st===3?' · perfeito!':'')+(mode!=='day'&&moves<=prev.m&&moves>0?' · novo recorde de jogadas!':'')}
-function bestOf(){try{return JSON.parse(localStorage.getItem('sp3_best')||'{}')||{}}catch(e){return {}}}
+function statLine(){const st=stars();const best=bestOf();const k=String(lvl);const prev=best[k]||{m:1e9,s:0};if(mode!=='day'){best[k]={m:Math.min(moves,prev.m),t:Math.round(TL0-tl),s:Math.max(st,prev.s)};if(mode==='camp'&&lvl+1>maxU())svLoad().max=Math.min(lvl+1,NLV-1);svSave();}return (mode==='day'?'📅 ':mode==='inf'?'∞ ':'')+'★'.repeat(st)+'☆'.repeat(3-st)+' · '+moves+' jogadas · tempo restante: '+Math.max(0,Math.ceil(tl))+'s'+(st===3?' · perfeito!':'')+(mode!=='day'&&moves<=prev.m&&moves>0?' · novo recorde de jogadas!':'')}
+function bestOf(){const S=svLoad();if(!S.best||typeof S.best!=='object')S.best={};return S.best}
 function play(n,sd,md){mode=md||'camp';$('menu').classList.remove('on');$('map').classList.remove('on');$('hud').style.display='';load(n,sd)}
-function showMenu(){state='menu';mode='camp';$('hud').style.display='none';$('map').classList.remove('on');$('ov').classList.remove('on');$('ov').style.background='';$('btn3').style.display='none';const b=bestOf();let tot=0;for(let k=0;k<NLV;k++)tot+=(b[k]&&b[k].s)||0;$('tot').textContent='★ '+tot+' / '+(NLV*3);$('mJ').textContent='Jogar fase '+(maxU()+1);let inf=0;try{inf=+localStorage.getItem('sp3_inf')||0}catch(e){}$('mI').textContent='∞ Infinito'+(inf>1?' · recorde ∞'+inf:'');let dd=null;try{dd=JSON.parse(localStorage.getItem('sp3_daily')||'null')}catch(e){}$('mD').textContent='📅 Desafio do dia'+(dd&&dd.d===dayKey()?' ✓':'');$('menu').classList.add('on')}
+function showMenu(){state='menu';mode='camp';$('hud').style.display='none';$('map').classList.remove('on');$('ov').classList.remove('on');$('ov').style.background='';$('btn3').style.display='none';const b=bestOf();let tot=0;for(let k=0;k<NLV;k++)tot+=(b[k]&&b[k].s)||0;$('tot').textContent='★ '+tot+' / '+(NLV*3);$('mJ').textContent='Jogar fase '+(maxU()+1);const SM=svLoad(),inf=SM.inf||0,dd=SM.daily;$('mI').textContent='∞ Infinito'+(inf>1?' · recorde ∞'+inf:'');$('mD').textContent='📅 Desafio do dia'+(dd&&dd.d===dayKey()?' ✓':'');$('menu').classList.add('on')}
 function showMap(){const b=bestOf(),mu=maxU();$('menu').classList.remove('on');$('grid').innerHTML='';for(let k=0;k<NLV;k++){const c=document.createElement('button');const sv=(b[k]&&b[k].s)||0;c.className='lv'+(k>mu?' lock':'');c.innerHTML=(k+1)+'<small>'+(k>mu?'🔒':'★'.repeat(sv)+'☆'.repeat(3-sv))+'</small>';if(k<=mu)c.onclick=()=>play(k,seedOf(k));$('grid').appendChild(c)}$('map').classList.add('on')}
 
 function load(n,sd){
   lvl=n;seed=sd;R=mk(sd*7919+n*104729+1);
   feed = mode==='day' ? ['top','sides','both'][dayKey()%3] : (n<4?'top':['top','sides','both'][n%3]);
-  const nc=n<3?3:4,FR=n<4?3:4;BR=n<4?7:8;
-  const cols=shuf([3,4,5,6]).slice(0,nc),rows=Math.min(16,ri(12,14)+Math.min(2,n>>2));
+  const nc=n<3?3:n<7?4:n<12?5:6,FR=n<4?3:4;BR=n<4?7:8;
+  const cols=shuf([3,4,5,6,7,8]).slice(0,nc),rows=Math.min(16,ri(12,14)+Math.min(2,n>>2));
   const st=rows/nc,A=1+R()*2,F=.2+R()*.3,ph=R()*6,D=.25+R()*.5,cx0=ri(8,28),cy=ri(1,4),sg=R()<.5?1:-1;
   // "imagens" de areia: ondas, diagonais, V, anéis, listras, xadrez, losango
   const pats=[
@@ -112,9 +140,45 @@ function load(n,sd){
   ];
   const ok=n<1?[0,1,2,4]:[0,1,2,3,4,5,6,7,8];
   const hf=Math.round(rows*.4);
+  // tanques laterais procedurais — suas formas recortam a área dos blocos
+  tanks=[];
+  if(n>=2){
+    const sr=R();
+    const sides=sr<.18?[]:sr<.44?['L']:sr<.7?['R']:['L','R'];
+    const ws={};let used=0;
+    for(const sd of sides){
+      let w=R()<.55?6:12;
+      if(sides.length===1&&R()<.2)w=18;
+      if(used+w>18)w=6;
+      if(used+w>18)continue;
+      used+=w;ws[sd]=w;
+    }
+    for(const sd in ws){
+      const w=ws[sd],segs=[],t=R();
+      const sg=wp=>sd==='L'?{x0:0,x1:wp}:{x0:TW-wp,x1:TW};
+      if(t<.26){segs.push({...sg(w),y0:TH,y1:TH+BR*6})}
+      else if(t<.52){const d=ri(2,BR-1)*6;segs.push({...sg(w),y0:TH,y1:TH+d})}
+      else if(t<.78){const g=ri(1,2)*6;let d=ri(2,BR-1)*6;d=Math.min(d,BR*6-g);if(d<12)d=12;segs.push({...sg(w),y0:TH+g,y1:TH+g+d})}
+      else{const w2=w===6?12:6,d1=ri(1,3)*6;
+        if(R()<.5){segs.push({...sg(w),y0:TH,y1:TH+d1});segs.push({...sg(w2),y0:TH+d1,y1:TH+BR*6})}
+        else{segs.push({...sg(w2),y0:TH,y1:TH+d1});segs.push({...sg(w),y0:TH+d1,y1:TH+BR*6})}}
+      if(segs.length)tanks.push({sd,w,segs});
+    }
+  }
   let f=pats[0];
-  for(let k=0;k<14;k++){const p=pats[pick(ok)],seen=new Set();for(let x=0;x<TW;x++)for(let r=0;r<rows+4;r++){if(feed==='sides'&&!(x<17||x>=TW-17))continue;if(feed==='both'&&!(r<hf||x<17||x>=TW-17))continue;seen.add(p(x,r))}if(seen.size===nc){f=p;break}}
-  tg=new Uint8Array(TW*TH);sh=new Uint8Array(TW*TH);const tot={};
+  for(let k=0;k<30;k++){const p=pats[pick(ok)],seen=new Set();for(let x=0;x<TW;x++)for(let r=0;r<rows+4;r++){if(feed==='sides'&&!(x<17||x>=TW-17))continue;if(feed==='both'&&!(r<hf||x<17||x>=TW-17))continue;seen.add(p(x,r))}
+    for(const t of tanks)for(const g of t.segs)for(let x=g.x0;x<g.x1;x++)for(let y=g.y0;y<g.y1;y++)seen.add(p(x,rows+(y-TH)));
+    if(seen.size===nc){f=p;break}}
+  SAND_H=TH+BR*6;
+  tg=new Uint8Array(TW*SAND_H);sh=new Uint8Array(TW*SAND_H);sm=new Uint8Array(TW*SAND_H);const tot={};
+  for(let y=0;y<TH;y++)for(let x=0;x<TW;x++)sm[y*TW+x]=1;
+  for(const t of tanks)for(const g of t.segs)for(let x=g.x0;x<g.x1;x++)for(let y=g.y0;y<g.y1;y++)sm[y*TW+x]=1;
+  okCell=new Uint8Array(COLS*BR);okCell.fill(1);
+  for(const t of tanks)for(const g of t.segs){
+    const bx0=Math.max(0,Math.floor(g.x0/6)),bx1=Math.min(COLS-1,Math.ceil(g.x1/6)-1);
+    const by0=Math.max(0,Math.floor((g.y0-TH)/6)),by1=Math.min(BR-1,Math.ceil((g.y1-TH)/6)-1);
+    for(let by=by0;by<=by1;by++)for(let bx=bx0;bx<=bx1;bx++)okCell[by*COLS+bx]=0;
+  }
   gCols=cols;gF=f;
   const put=(x,r,cnt)=>{if(x<0||x>=TW||r<0||r>=TH)return false;const i=(TH-1-r)*TW+x;if(tg[i])return false;const c=cols[f(x,r)];tg[i]=c;sh[i]=Math.random()*40|0;if(cnt)tot[c]=(tot[c]||0)+1;return true};
   if(feed==='top'){
@@ -135,19 +199,24 @@ function load(n,sd){
       }
     }
   }
+  for(const t of tanks)for(const g of t.segs)for(let x=g.x0;x<g.x1;x++)for(let y=g.y0;y<g.y1;y++){
+    const i=y*TW+x;if(tg[i])continue;
+    const c=cols[f(x,rows+(y-TH))];tg[i]=c;sh[i]=Math.random()*40|0;tot[c]=(tot[c]||0)+1;
+  }
   feedRem={};for(const c of cols)feedRem[c]=0;feedAcc=0;feedCnt=0;
   // blocos: livres na zona de cima, travados (com cadeado) na zona de baixo
   const pool=['P','H2','V2','H3','Q','La','Lb','V3','T'],occ=new Set(),raw=[];
   const place=(c,k,y0,y1,lk)=>{
     const cl=SH[k],w=1+Math.max(...cl.map(q=>q[0])),h=1+Math.max(...cl.map(q=>q[1]));if(y1-h+1<y0)return 0;
     for(let t=0;t<80;t++){const x=ri(0,COLS-w),y=ri(y0,y1-h+1);
-      if(cl.every(([dx,dy])=>!occ.has((x+dx)+','+(y+dy)))){cl.forEach(([dx,dy])=>occ.add((x+dx)+','+(y+dy)));raw.push({x,y,cells:cl,c,lk});return 1}}
+      if(cl.every(([dx,dy])=>!occ.has((x+dx)+','+(y+dy))&&okCell[(y+dy)*COLS+(x+dx)])){cl.forEach(([dx,dy])=>occ.add((x+dx)+','+(y+dy)));raw.push({x,y,cells:cl,c,lk});return 1}}
     return 0};
   for(const c of cols)if(!place(c,pick(['H2','V2','Q','P']),0,FR-1,0))place(c,'P',0,FR-1,0);
   const fa=n<8?.52:n<16?.48:.44;
-  for(let t=0;t<40&&occ.size<fa*COLS*FR;t++)place(pick(cols),pick(pool),0,FR-1,0);
+  let vF=0,vL=0;for(let by=0;by<BR;by++)for(let bx=0;bx<COLS;bx++)if(okCell[by*COLS+bx]){if(by<FR)vF++;else vL++}
+  for(let t=0;t<40&&occ.size<fa*vF;t++)place(pick(cols),pick(pool),0,FR-1,0);
   const a0=occ.size;
-  for(let t=0;t<600&&occ.size-a0<.86*COLS*(BR-FR);t++)place(pick(cols),pick(pool),FR,BR-1,1);
+  for(let t=0;t<600&&occ.size-a0<.86*vL;t++)place(pick(cols),pick(pool),FR,BR-1,1);
   blocks=raw.map(o=>({c:o.c,x:o.x,y:o.y,rx:o.x,ry:o.y,cells:o.cells,fill:0,cap:0,done:false,t:0,lk:o.lk,key:null,kn:0,ut:0}));
   const fr=blocks.filter(b=>!b.lk),ls=blocks.filter(b=>b.lk).sort((a,b)=>a.y-b.y),small=fr.filter(b=>b.cells.length<=2),pc=Math.min(.7,.15+n*.08);
   // cada bloco travado tem um bloco-chave (livre ou um travado anterior, então nunca há ciclo)
@@ -160,15 +229,18 @@ function load(n,sd){
   tl=Math.max(90,150-n*4);TL0=tl;hist=[];moves=0;mvUp();started=false;state='play';drag=null;undoBtn();$('rs').textContent='Reiniciar';rsArm=0;
   cv.width=CW;cv.height=TH*S+BR*CS;fit();
   $('lv').textContent=(mode==='day'?'📅 Desafio':mode==='inf'?'∞ '+(n-NLV+1):'Fase '+(n+1))+' · '+FG[feed];
-  $('hint').textContent=n<1?'Bloco com cadeado só se mexe depois que o bloco de mesmo número ficar cheio.':feed==='sides'?'A areia já está empilhada nas laterais — encha os blocos com ela!':feed==='both'?'Caixa de areia no meio E pilhas nas laterais — use as duas!':n<2?'Planeje: qual bloco mover, e para onde, para liberar os outros?':'Toda fase é diferente, e a dificuldade só aumenta.';
+  let hn=n<1?'Bloco com cadeado só se mexe depois que o bloco de mesmo número ficar cheio.':feed==='sides'?'A areia já está empilhada nas laterais — encha os blocos com ela!':feed==='both'?'Caixa de areia no meio E pilhas nas laterais — use as duas!':n<2?'Planeje: qual bloco mover, e para onde, para liberar os outros?':'Toda fase é diferente, e a dificuldade só aumenta.';
+  if(tanks.length){const ts=[...new Set(tanks.map(t=>t.sd))].map(x=>x==='L'?'esquerda':'direita').join(' e ');hn+=' Há areia também na lateral '+ts+' — leve os blocos até lá!'}
+  $('hint').textContent=hn;
   $('ov').classList.remove('on');$('ov').style.background='';$('btn3').style.display='none';
-  if(mode==='inf'){try{localStorage.setItem('sp3_inf',Math.max(+localStorage.getItem('sp3_inf')||0,n-NLV+1))}catch(e){}}
-  if(mode==='camp')try{localStorage.setItem('sp3_lvl',n);localStorage.setItem('sp3_seed',sd)}catch(e){}
-  if(n===0){let seen=0;try{seen=localStorage.getItem('sp3_tut')}catch(e){}if(!seen){state='tut';$('ot').textContent='Como jogar';$('od').textContent='1) Arraste um bloco para uma casa livre. 2) Só recebe areia a cor que está embaixo dele. 3) Bloco com cadeado abre quando o de mesmo número enche. 4) Nas fases ⇄ a areia já está empilhada nas laterais!';$('btn').textContent='Entendi';$('btn2').style.display='none';$('ov').classList.remove('lose');$('ov').classList.add('on')}}
+  if(mode==='inf'){const S=svLoad();S.inf=Math.max(S.inf||0,n-NLV+1);svSave()}
+  if(mode==='camp'){const S=svLoad();S.lvl=n;S.seed=sd;svSave()}
+  if(n===0){if(!svLoad().tut){state='tut';$('ot').textContent='Como jogar';$('od').textContent='1) Arraste um bloco para uma casa livre. 2) Só recebe areia a cor que está embaixo dele. 3) Bloco com cadeado abre quando o de mesmo número enche. 4) Nas fases ⇄ a areia já está empilhada nas laterais!';$('btn').textContent='Entendi';$('btn2').style.display='none';$('ov').classList.remove('lose');$('ov').classList.add('on')}}
 }
 function can(b,nx,ny){
   for(const [dx,dy] of b.cells){
     const x=nx+dx,y=ny+dy;if(x<0||x>=COLS||y<0||y>=BR)return false;
+    if(!okCell[y*COLS+x])return false;
     for(const o of blocks)if(o!==b&&!o.done&&o.cells.some(([ex,ey])=>o.x+ex===x&&o.y+ey===y))return false
   }
   return true
@@ -188,15 +260,16 @@ function driftPass(){
 }
 function step(){
   const dir=fr&1?1:-1;
-  for(let y=TH-2;y>=0;y--)for(let k=0;k<TW;k++){
+  for(let y=SAND_H-2;y>=0;y--)for(let k=0;k<TW;k++){
     const x=dir>0?k:TW-1-k,i=y*TW+x;if(!tg[i])continue;
-    const b=i+TW;if(!tg[b]){sw(i,b);continue}
+    const b=i+TW;
+    if(sm[b]&&!tg[b]){sw(i,b);continue}
     const a=Math.random()<.5?1:-1;
-    for(const d of[a,-a]){const nx=x+d;if(nx<0||nx>=TW)continue;if(!tg[i+d]&&!tg[b+d]){sw(i,b+d);break}}
+    for(const d of[a,-a]){const nx=x+d;if(nx<0||nx>=TW)continue;const bd=b+d;if(!sm[bd]||tg[bd]||tg[i+d])continue;sw(i,bd);break}
   }
 }
 function burst(px,py,cc,n){
-  const pal={3:[238,90,79],4:[60,141,222],5:[67,192,107],6:[242,194,48]};
+  const pal={3:[238,90,79],4:[60,141,222],5:[67,192,107],6:[242,194,48],7:[164,101,214],8:[255,140,66]};
   const col=pal[cc]||[242,201,143];
   for(let i=0;i<n;i++)parts.push({x:px,y:py,vx:(Math.random()-.5)*280,vy:-Math.random()*240-60,l:.5+Math.random()*.5,c:col});
 }
@@ -230,8 +303,13 @@ function eat(){
   for(const b of blocks){
     if(b.done||b.ry>.3||(b.key&&!b.key.done))continue;
     for(const [dx,dy] of b.cells){
-      if(b.y+dy!==0)continue;const c0=(b.x+dx)*6;
-      for(let g=0;g<6&&b.fill<b.cap;g++){const i=(TH-1)*TW+c0+g;if(tg[i]===b.c){tg[i]=0;b.fill++}}
+      const bx=b.x+dx,by=b.y+dy;
+      if(by===0){const c0=bx*6;
+        for(let g=0;g<6&&b.fill<b.cap;g++){const i=(TH-1)*TW+c0+g;if(tg[i]===b.c){tg[i]=0;b.fill++}}}
+      if(bx>0){const col=bx*6-1;
+        for(let j=0;j<6&&b.fill<b.cap;j++){const i=(TH+by*6+j)*TW+col;if(tg[i]===b.c){tg[i]=0;b.fill++}}}
+      if(bx<COLS-1){const col=bx*6+6;
+        for(let j=0;j<6&&b.fill<b.cap;j++){const i=(TH+by*6+j)*TW+col;if(tg[i]===b.c){tg[i]=0;b.fill++}}}
     }
     if(b.fill>=b.cap){b.done=true;b.t=performance.now();blocks.forEach(o=>{if(o.key===b)o.ut=b.t});let px=0,py=0;for(const [dx,dy] of b.cells){px+=(b.x+dx)*CS+CS/2;py=TH*S+(b.y+dy)*CS+CS/2}burst(px/b.cells.length,py/b.cells.length,b.c,16);if(navigator.vibrate)navigator.vibrate(25)}
   }
@@ -248,16 +326,18 @@ function lockIcon(X,Y,n){
 }
 function draw(now){
   cx.fillStyle='#0a171b';cx.fillRect(0,0,cv.width,cv.height);
-  for(let i=0;i<TW*TH;i++){
+  for(let i=0;i<TW*SAND_H;i++){
     const v=tg[i];
     if(v){const c=PAL[v][2],f=.82+(sh[i]&63)/110;tpx[i]=0xFF000000|Math.min(255,c[2]*f|0)<<16|Math.min(255,c[1]*f|0)<<8|Math.min(255,c[0]*f|0)}
-    else tpx[i]=0xFF2B2616
+    else tpx[i]=sm[i]?0xFF2B2616:0x00000000
   }
-  tx.putImageData(timg,0,0);cx.imageSmoothingEnabled=false;cx.drawImage(tk,0,0,CW,TH*S);
+  tx.putImageData(timg,0,0);cx.imageSmoothingEnabled=false;cx.drawImage(tk,0,0,CW,SAND_H*S);
   cx.fillStyle='#16262b';
-  for(let y=0;y<BR;y++)for(let x=0;x<COLS;x++){cx.beginPath();cx.roundRect(x*CS+3,TH*S+y*CS+3,CS-6,CS-6,8);cx.fill()}
+  for(let y=0;y<BR;y++)for(let x=0;x<COLS;x++){if(!okCell[y*COLS+x])continue;cx.beginPath();cx.roundRect(x*CS+3,TH*S+y*CS+3,CS-6,CS-6,8);cx.fill()}
+  cx.strokeStyle='#6f8c93';cx.lineWidth=2;
+  for(const t of tanks)for(const g of t.segs)cx.strokeRect(g.x0*S+1,g.y0*S+1,(g.x1-g.x0)*S-2,(g.y1-g.y0)*S-2);
   cx.fillStyle='#6f8c93';
-  for(let x=0;x<COLS;x++)if(!blocks.some(b=>!b.done&&b.y===0&&b.cells.some(([dx,dy])=>b.x+dx===x&&dy===0)))cx.fillRect(x*CS,TH*S-4,CS,4);
+  for(let x=0;x<COLS;x++)if(okCell[x]&&!blocks.some(b=>!b.done&&b.y===0&&b.cells.some(([dx,dy])=>b.x+dx===x&&dy===0)))cx.fillRect(x*CS,TH*S-4,CS,4);
   for(const b of [...blocks].sort((p,q)=>(drag&&drag.b===p)-(drag&&drag.b===q))){
     if(!(drag&&drag.b===b)){b.rx+=(b.x-b.rx)*.28;b.ry+=(b.y-b.ry)*.28;if(Math.abs(b.x-b.rx)<.002)b.rx=b.x;if(Math.abs(b.y-b.ry)<.002)b.ry=b.y}
     let a=1;if(b.done){a=1-(now-b.t)/300;if(a<=0)continue}
@@ -289,21 +369,21 @@ function over(win){
   state=win?'win':'lose';$('btn2').style.display='';$('ov').classList.toggle('lose',!win);$('btn3').style.display=win?'block':'none';
   $('ov').style.background=win?'rgba(16,36,42,.62)':'';
   $('ot').textContent=win?(mode==='day'?'Desafio do dia concluído!':mode==='inf'?'Nível ∞ '+(lvl-NLV+1)+'!':'Fase concluída!'):'Tempo esgotado';
-  let extra='';if(!win&&mode==='inf')extra='Recorde: ∞'+Math.max(+localStorage.getItem('sp3_inf')||0,lvl-NLV+1)+' · ';
+  let extra='';if(!win&&mode==='inf')extra='Recorde: ∞'+Math.max(svLoad().inf||0,lvl-NLV+1)+' · ';
   if(win){
     const txt=statLine(),mm=txt.match(/^([★☆]+)([\s\S]*)$/);
     if(mm){let h='';for(let i=0;i<mm[1].length;i++)h+='<span class="st" style="animation-delay:'+(i*.3)+'s">'+mm[1][i]+'</span>';
       $('od').innerHTML=h+'<span style="opacity:0;animation:fadein .4s '+(mm[1].length*.3)+'s forwards">'+mm[2].replace(/&/g,'&amp;').replace(/</g,'&lt;')+'</span>';
       mm[1].split('').forEach((ch,i)=>{if(ch==='★')setTimeout(()=>beep(740+i*180,.1),i*300)})}
     else $('od').textContent=txt;
-    const cs=[[238,90,79],[60,141,222],[67,192,107],[242,194,48]];
-    for(let i=0;i<60;i++)parts.push({x:Math.random()*CW,y:-Math.random()*120,vx:(Math.random()-.5)*90,vy:50+Math.random()*130,l:1.1+Math.random()*.9,c:cs[Math.random()*4|0]});
+    const cs=[[238,90,79],[60,141,222],[67,192,107],[242,194,48],[164,101,214],[255,140,66]];
+    for(let i=0;i<60;i++)parts.push({x:Math.random()*CW,y:-Math.random()*120,vx:(Math.random()-.5)*90,vy:50+Math.random()*130,l:1.1+Math.random()*.9,c:cs[Math.random()*6|0]});
   } else $('od').textContent=extra+'Tente de novo com outra ordem.';
   $('btn').textContent=win?(mode==='day'?'Voltar ao menu':'Próxima fase'):'Tentar de novo';
-  if(win&&mode==='day'){try{localStorage.setItem('sp3_daily',JSON.stringify({d:dayKey(),s:stars(),m:moves}))}catch(e){}}
+  if(win&&mode==='day'){const S=svLoad();S.daily={d:dayKey(),s:stars(),m:moves};svSave()}
   $('ov').classList.add('on')
 }
-$('btn').onclick=()=>{if(state==='pause'){togglePause();return}if(state==='tut'){try{localStorage.setItem('sp3_tut',1)}catch(e){}$('ov').classList.remove('on');$('btn2').style.display='';if($('menu').classList.contains('on'))state='menu';else state='play';return}if(state==='win'){if(mode==='day'){showMenu();return}const nx=lvl+1,sd2=mode==='inf'?(Math.random()*1e9|0):seedOf(nx);play(nx,sd2,mode)}else load(lvl,seed)};
+$('btn').onclick=()=>{if(state==='pause'){togglePause();return}if(state==='tut'){svLoad().tut=1;svSave();$('ov').classList.remove('on');$('btn2').style.display='';if($('menu').classList.contains('on'))state='menu';else state='play';return}if(state==='win'){if(mode==='day'){showMenu();return}const nx=lvl+1,sd2=mode==='inf'?(Math.random()*1e9|0):seedOf(nx);play(nx,sd2,mode)}else load(lvl,seed)};
 $('mJ').onclick=()=>play(maxU(),seedOf(maxU()));$('mF').onclick=showMap;$('mB').onclick=showMenu;$('mn').onclick=showMenu;
 $('ud').onclick=undo;$('hn').onclick=hint;$('ps').onclick=togglePause;
 $('mH').onclick=()=>{if(state!=='menu')return;state='tut';$('ot').textContent='Como jogar';$('od').textContent='1) Arraste um bloco para uma casa livre. 2) Só recebe areia a cor que está embaixo dele. 3) Bloco com cadeado abre quando o de mesmo número enche. 4) Nas fases ⇄ a areia já está empilhada nas laterais!';$('btn').textContent='Entendi';$('btn2').style.display='none';$('ov').classList.remove('lose');$('ov').classList.add('on')};
@@ -322,8 +402,15 @@ function canTop(b){
 }
 function rescue(){
   const bs=new Set();for(let i=(TH-1)*TW;i<TH*TW;i++)if(tg[i])bs.add(tg[i]);
+  for(let i=TH*TW;i<TW*SAND_H;i++)if(tg[i])bs.add(tg[i]);
   const act=blocks.filter(b=>!b.done&&!(b.key&&!b.key.done));
-  if(!bs.size||act.some(b=>bs.has(b.c)&&canTop(b)))return false;
+  const canEat=b=>{if(canTop(b)&&bs.has(b.c))return true;
+    for(const [dx,dy] of b.cells){const bx=b.x+dx,by=b.y+dy;
+      for(let j=0;j<6;j++){const i1=(TH+by*6+j)*TW;
+        if(bx>0&&tg[i1+bx*6-1]===b.c)return true;
+        if(bx<COLS-1&&tg[i1+bx*6+6]===b.c)return true}}
+    return false};
+  if(!bs.size||act.some(canEat))return false;
   const lk=blocks.filter(b=>!b.done&&b.key&&!b.key.done).sort((a,b)=>a.y-b.y);
   const b=lk.find(b=>bs.has(b.c))||lk[0];if(!b)return false;
   b.key=null;b.ut=performance.now();return true
