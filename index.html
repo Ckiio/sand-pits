@@ -118,22 +118,19 @@ function load(n,sd){
   gCols=cols;gF=f;
   const put=(x,r,cnt)=>{if(x<0||x>=TW||r<0||r>=TH)return false;const i=(TH-1-r)*TW+x;if(tg[i])return false;const c=cols[f(x,r)];tg[i]=c;sh[i]=Math.random()*40|0;if(cnt)tot[c]=(tot[c]||0)+1;return true};
   if(feed==='top'){
-    const rMax=Math.min(TH,rows+2);
-    for(let x=0;x<TW;x++)for(let r=0;r<rMax;r++)put(x,r,r<rows);
+    for(let x=0;x<TW;x++)for(let r=0;r<rows;r++)put(x,r,true);
   }else{
     const base=feed==='sides'?rows*16:36*hf+16*(rows-hf);
-    const target=Math.round(base*1.1);
-    let rem1=base,rem2=target-base;
-    if(feed==='both')for(let x=0;x<TW;x++)for(let r=0;r<hf;r++)if(put(x,r,true))rem1--;
-    const ringT=feed==='sides'?target:target-36*hf;
+    let rem=base;
+    if(feed==='both')for(let x=0;x<TW;x++)for(let r=0;r<hf;r++)if(put(x,r,true))rem--;
+    const ringT=feed==='sides'?base:base-36*hf;
     const H=Math.max(2,Math.ceil((Math.sqrt(4*Math.max(1,ringT)+1)-1)/2));
     const r0=feed==='both'?hf:0;
-    for(let d=0;d<TW&&rem1+rem2>0;d++){
+    for(let d=0;d<TW&&rem>0;d++){
       const hd=H-d;if(hd<=0)break;
       for(const x of[d,TW-1-d]){
-        for(let r=r0;r<r0+hd&&rem1+rem2>0;r++){
-          const cnt=rem1>0;
-          if(put(x,r,cnt)){if(cnt)rem1--;else rem2--}
+        for(let r=r0;r<r0+hd&&rem>0;r++){
+          if(put(x,r,true))rem--;
         }
       }
     }
