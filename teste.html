@@ -62,10 +62,10 @@ const mk=s=>{let a=s>>>0;return()=>{a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|
 const ri=(a,b)=>a+Math.floor(R()*(b-a+1)),pick=a=>a[Math.floor(R()*a.length)];
 const shuf=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.floor(R()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
 const $=id=>document.getElementById(id),cv=$('c'),cx=cv.getContext('2d');
-const TMAX=TH+48;
+const TMAX=TH+60;
 const tk=document.createElement('canvas');tk.width=TW;tk.height=TMAX;
 const tx=tk.getContext('2d'),timg=tx.createImageData(TW,TMAX),tpx=new Uint32Array(timg.data.buffer);
-let tg,sh,sm,okCell,tanks=[],SAND_H=TH,blocks,BR,tl,state,lvl=0,fr=0,drag=null,started,last=performance.now();
+let tg,sh,sm,fd,okCell,tanks=[],SAND_H=TH,blocks,BR,tl,state,lvl=0,fr=0,drag=null,started,last=performance.now();
 const NLV=30;
 const SAVEK='sp3_save';let SV=null;
 function svLoad(){
@@ -123,7 +123,7 @@ function showMap(){const b=bestOf(),mu=maxU();$('menu').classList.remove('on');$
 function load(n,sd){
   lvl=n;seed=sd;R=mk(sd*7919+n*104729+1);
   feed = mode==='day' ? ['top','sides','both'][dayKey()%3] : (n<4?'top':['top','sides','both'][n%3]);
-  const nc=n<3?3:n<7?4:n<12?5:6,FR=n<4?3:4;BR=n<4?7:8;
+  const nc=n<3?3:n<7?4:n<12?5:6,FR=n<4?3:4;BR=n<4?8:9;
   const cols=shuf([3,4,5,6,7,8]).slice(0,nc),rows=Math.min(16,ri(12,14)+Math.min(2,n>>2));
   const st=rows/nc,A=1+R()*2,F=.2+R()*.3,ph=R()*6,D=.25+R()*.5,cx0=ri(8,28),cy=ri(1,4),sg=R()<.5?1:-1;
   // "imagens" de areia: ondas, diagonais, V, anéis, listras, xadrez, losango
@@ -140,44 +140,93 @@ function load(n,sd){
   ];
   const ok=n<1?[0,1,2,4]:[0,1,2,3,4,5,6,7,8];
   const hf=Math.round(rows*.4);
-  // tanques laterais procedurais — suas formas recortam a área dos blocos
+  // tanques laterais procedurais — 8 formatos; recortam a área onde os blocos ficam
   tanks=[];
   if(n>=2){
     const sr=R();
-    const sides=sr<.18?[]:sr<.44?['L']:sr<.7?['R']:['L','R'];
+    const sides=sr<.12?[]:sr<.42?['L']:sr<.72?['R']:['L','R'];
     const ws={};let used=0;
     for(const sd of sides){
-      let w=R()<.55?6:12;
-      if(sides.length===1&&R()<.2)w=18;
-      if(used+w>18)w=6;
-      if(used+w>18)continue;
+      let w=sides.length>1?(R()<.45?6:12):(R()<.3?6:R()<.72?12:18);
+      if(used+w>18)w=18-used;
+      if(w<6)continue;
       used+=w;ws[sd]=w;
     }
     for(const sd in ws){
-      const w=ws[sd],segs=[],t=R();
+      const w=ws[sd],segs=[];
       const sg=wp=>sd==='L'?{x0:0,x1:wp}:{x0:TW-wp,x1:TW};
-      if(t<.26){segs.push({...sg(w),y0:TH,y1:TH+BR*6})}
-      else if(t<.52){const d=ri(2,BR-1)*6;segs.push({...sg(w),y0:TH,y1:TH+d})}
-      else if(t<.78){const g=ri(1,2)*6;let d=ri(2,BR-1)*6;d=Math.min(d,BR*6-g);if(d<12)d=12;segs.push({...sg(w),y0:TH+g,y1:TH+g+d})}
-      else{const w2=w===6?12:6,d1=ri(1,3)*6;
-        if(R()<.5){segs.push({...sg(w),y0:TH,y1:TH+d1});segs.push({...sg(w2),y0:TH+d1,y1:TH+BR*6})}
-        else{segs.push({...sg(w2),y0:TH,y1:TH+d1});segs.push({...sg(w),y0:TH+d1,y1:TH+BR*6})}}
+      const FL=TH+BR*6;
+      let ti=Math.floor(R()*8);
+      if((ti===5||ti===7)&&w<12)ti=2;
+      if(ti===0){segs.push({...sg(w),y0:TH,y1:FL})}
+      else if(ti===1){const d=ri(4,BR-1)*6;segs.push({...sg(w),y0:TH,y1:TH+d})}
+      else if(ti===2){const g=ri(1,3)*6;segs.push({...sg(w),y0:TH+g,y1:FL})}
+      else if(ti===3){const g=ri(1,2)*6;let d=ri(3,BR-2)*6;d=Math.min(d,BR*6-g-6);if(d<12)d=12;segs.push({...sg(w),y0:TH+g,y1:TH+g+d})}
+      else if(ti===4){const w2=w===6?6:(R()<.5?6:12),d1=ri(2,BR-3)*6;
+        segs.push({...sg(w2),y0:TH,y1:TH+d1});segs.push({...sg(w),y0:TH+d1,y1:FL})}
+      else if(ti===5){const colsN=w,rev=R()<.5,base=ri(0,Math.max(0,BR*6-14-w));
+        for(let i=0;i<colsN;i++){const k=rev?colsN-1-i:i;const x=sd==='L'?i:TW-w+i;
+          segs.push({x0:x,x1:x+1,y0:TH+Math.min(BR*6-12,base+k),y1:FL})}}
+      else if(ti===6){const g1=ri(1,2)*6,d1=ri(2,3)*6,y01=TH+g1,y11=y01+d1;
+        const y02=Math.min(FL-12,y11+ri(1,2)*6),d2=Math.min(ri(3,4)*6,FL-y02);
+        if(d2>=12){segs.push({...sg(w),y0:y01,y1:y11});segs.push({...sg(w),y0:y02,y1:y02+d2})}}
+      else{const strips=w/6,rev=R()<.5,stp=ri(2,4),base=ri(0,Math.max(0,BR*6-12-(strips-1)*stp));
+        for(let i=0;i<strips;i++){const k=rev?strips-1-i:i;
+          const x=sd==='L'?i*6:TW-(i+1)*6;
+          segs.push({x0:x,x1:x+6,y0:TH+Math.min(BR*6-12,base+k*stp),y1:FL})}}
       if(segs.length)tanks.push({sd,w,segs});
     }
   }
-  let f=pats[0];
   for(let k=0;k<30;k++){const p=pats[pick(ok)],seen=new Set();for(let x=0;x<TW;x++)for(let r=0;r<rows+4;r++){if(feed==='sides'&&!(x<17||x>=TW-17))continue;if(feed==='both'&&!(r<hf||x<17||x>=TW-17))continue;seen.add(p(x,r))}
     for(const t of tanks)for(const g of t.segs)for(let x=g.x0;x<g.x1;x++)for(let y=g.y0;y<g.y1;y++)seen.add(p(x,rows+(y-TH)));
     if(seen.size===nc){f=p;break}}
   SAND_H=TH+BR*6;
   tg=new Uint8Array(TW*SAND_H);sh=new Uint8Array(TW*SAND_H);sm=new Uint8Array(TW*SAND_H);const tot={};
   for(let y=0;y<TH;y++)for(let x=0;x<TW;x++)sm[y*TW+x]=1;
-  for(const t of tanks)for(const g of t.segs)for(let x=g.x0;x<g.x1;x++)for(let y=g.y0;y<g.y1;y++)sm[y*TW+x]=1;
   okCell=new Uint8Array(COLS*BR);okCell.fill(1);
   for(const t of tanks)for(const g of t.segs){
     const bx0=Math.max(0,Math.floor(g.x0/6)),bx1=Math.min(COLS-1,Math.ceil(g.x1/6)-1);
     const by0=Math.max(0,Math.floor((g.y0-TH)/6)),by1=Math.min(BR-1,Math.ceil((g.y1-TH)/6)-1);
     for(let by=by0;by<=by1;by++)for(let bx=bx0;bx<=bx1;bx++)okCell[by*COLS+bx]=0;
+  }
+  // conector: coluna de tanque que invadem a linha 0 liga direto na faixa (grao nao fica preso embaixo)
+  const conn=[];
+  for(let bx=0;bx<COLS;bx++){
+    if(okCell[bx])continue;
+    for(let x=bx*6;x<bx*6+6;x++){
+      let top=TH+BR*6,own=null;
+      for(const t of tanks)for(const g of t.segs)if(x>=g.x0&&x<g.x1&&g.y0<top){top=g.y0;own=t}
+      if(own&&top>TH)conn.push({x,y0:TH,y1:top,sd:own.sd});
+    }
+  }
+  for(const t of tanks)for(const g of t.segs)for(let x=g.x0;x<g.x1;x++)for(let y=g.y0;y<g.y1;y++)sm[y*TW+x]=1;
+  for(const cn of conn)for(let y=cn.y0;y<cn.y1;y++)sm[y*TW+cn.x]=1;
+  fd=new Int8Array(TW*SAND_H);
+  for(const t of tanks)for(const g of t.segs)for(let x=g.x0;x<g.x1;x++)for(let y=g.y0;y<g.y1;y++)fd[y*TW+x]=t.sd==='L'?1:-1;
+  for(const cn of conn)for(let y=cn.y0;y<cn.y1;y++)fd[y*TW+cn.x]=cn.sd==='L'?1:-1;
+  const fcols=new Set();
+  for(const t of tanks){
+    if(!t.segs.length)continue;
+    if(t.sd==='L'){let mx=0;for(const g of t.segs)mx=Math.max(mx,g.x1);fcols.add(mx/6)}
+    else{let mn=TW;for(const g of t.segs)mn=Math.min(mn,g.x0);fcols.add(mn/6-1)}
+  }
+  if(n>=2&&R()<.5){ // canto cortado: o proprio retangulo dos blocos muda de forma
+    const ch=ri(2,Math.min(4,BR-4)),cw=R()<.5?1:2,valid=[];
+    for(let bx=0;bx<COLS;bx++)if(okCell[(BR-1)*COLS+bx])valid.push(bx);
+    const runs=[];
+    if(valid.length>=cw){
+      const st=ri(0,valid.length-cw);
+      runs.push(valid.slice(st,st+cw));
+      runs.push(valid.slice(0,cw));
+      runs.push(valid.slice(-cw));
+    }
+    let box=null;
+    for(const run of runs){
+      if(run.length<cw)continue;
+      let bad=false;for(const bx of run)if(fcols.has(bx))bad=true;
+      if(!bad){box=run;break}
+    }
+    if(box)for(let by=BR-ch;by<BR;by++)for(const bx of box)okCell[by*COLS+bx]=0;
   }
   gCols=cols;gF=f;
   const put=(x,r,cnt)=>{if(x<0||x>=TW||r<0||r>=TH)return false;const i=(TH-1-r)*TW+x;if(tg[i])return false;const c=cols[f(x,r)];tg[i]=c;sh[i]=Math.random()*40|0;if(cnt)tot[c]=(tot[c]||0)+1;return true};
@@ -202,6 +251,10 @@ function load(n,sd){
   for(const t of tanks)for(const g of t.segs)for(let x=g.x0;x<g.x1;x++)for(let y=g.y0;y<g.y1;y++){
     const i=y*TW+x;if(tg[i])continue;
     const c=cols[f(x,rows+(y-TH))];tg[i]=c;sh[i]=Math.random()*40|0;tot[c]=(tot[c]||0)+1;
+  }
+  for(const cn of conn)for(let y=cn.y0;y<cn.y1;y++){
+    const i=y*TW+cn.x;if(tg[i])continue;
+    const c=cols[f(cn.x,rows+(y-TH))];tg[i]=c;sh[i]=Math.random()*40|0;tot[c]=(tot[c]||0)+1;
   }
   feedRem={};for(const c of cols)feedRem[c]=0;feedAcc=0;feedCnt=0;
   // blocos: livres na zona de cima, travados (com cadeado) na zona de baixo
@@ -265,7 +318,13 @@ function step(){
     const b=i+TW;
     if(sm[b]&&!tg[b]){sw(i,b);continue}
     const a=Math.random()<.5?1:-1;
-    for(const d of[a,-a]){const nx=x+d;if(nx<0||nx>=TW)continue;const bd=b+d;if(!sm[bd]||tg[bd]||tg[i+d])continue;sw(i,bd);break}
+    let mv=false;
+    for(const d of[a,-a]){const nx=x+d;if(nx<0||nx>=TW)continue;const bd=b+d;if(!sm[bd]||tg[bd]||tg[i+d])continue;sw(i,bd);mv=true;break}
+    if(mv)continue;
+    if(y>=TH&&!sm[b]){ // chao do tanque: desliza em direcao a borda que blocos comem
+      const d=fd[i]||a,nx=x+d;
+      if(nx>=0&&nx<TW&&sm[y*TW+nx]&&!tg[y*TW+nx])sw(i,y*TW+nx);
+    }
   }
 }
 function burst(px,py,cc,n){
@@ -301,7 +360,7 @@ function feedGrain(){
 // bloco encostado na caixa de areia recebe só os grãos da sua cor
 function eat(){
   for(const b of blocks){
-    if(b.done||b.ry>.3||(b.key&&!b.key.done))continue;
+    if(b.done||(b.key&&!b.key.done)||Math.abs(b.ry-b.y)>=.3)continue;
     for(const [dx,dy] of b.cells){
       const bx=b.x+dx,by=b.y+dy;
       if(by===0){const c0=bx*6;
