@@ -1,1 +1,21 @@
-{"name":"Sand Pits","short_name":"Sand Pits","start_url":"./","scope":"./","display":"standalone","orientation":"portrait","background_color":"#10242a","theme_color":"#10242a","icons":[{"src":"icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any"}]}
+{
+  "name": "Sandfall — Puzzle de Areia",
+  "short_name": "Sandfall",
+  "description": "Puzzle relaxante de areia colorida: puxe a areia, encha os potes e limpe o tabuleiro antes do tempo acabar. Funciona 100% offline.",
+  "lang": "pt-BR",
+  "dir": "ltr",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["standalone", "fullscreen"],
+  "orientation": "portrait",
+  "background_color": "#140d1d",
+  "theme_color": "#1b1226",
+  "categories": ["games", "puzzle"],
+  "icons": [
+    { "src": "icon-180.png", "sizes": "180x180", "type": "image/png" },
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
