@@ -84,8 +84,8 @@ canvas{display:block;flex:0 0 auto;max-width:100%;max-height:100%;touch-action:n
 <div id="hint"></div>
 <script>
 const BW=36,SIDE=6,TW=BW+SIDE*2,TH=20,S=10,CS=60,COLS=6,BX=SIDE,OX=BX*S,CW=TW*S;
-// 3 vermelho, 4 azul, 5 verde, 6 amarelo, 7 roxo, 8 laranja: [borda, fundo, areia rgb]
-const PAL={3:['#ee5a4f','#4a1f1c',[238,90,79]],4:['#3c8dde','#17304a',[60,141,222]],5:['#43c06b','#14391f',[67,192,107]],6:['#f2c230','#483a0c',[242,194,48]],7:['#a465d6','#3a1f4d',[164,101,214]],8:['#ff8c42','#4a2a12',[255,140,66]]};
+// 3 vermelho, 4 azul, 5 verde, 6 amarelo, 7 roxo, 8 laranja, 9 rosa, 10 ciano: [borda, fundo, areia rgb]
+const PAL={3:['#ee5a4f','#4a1f1c',[238,90,79]],4:['#3c8dde','#17304a',[60,141,222]],5:['#43c06b','#14391f',[67,192,107]],6:['#f2c230','#483a0c',[242,194,48]],7:['#a465d6','#3a1f4d',[164,101,214]],8:['#ff8c42','#4a2a12',[255,140,66]],9:['#ef6f9b','#4d1c33',[239,111,155]],10:['#31c7c0','#0f3f40',[49,199,192]]};
 const SH={P:[[0,0]],H2:[[0,0],[1,0]],V2:[[0,0],[0,1]],H3:[[0,0],[1,0],[2,0]],Q:[[0,0],[1,0],[0,1],[1,1]],La:[[0,0],[1,0],[1,1]],Lb:[[0,0],[1,0],[0,1]],V3:[[0,0],[0,1],[0,2]],T:[[0,0],[1,0],[2,0],[1,1]]};
 let R=Math.random,seed=0;
 const mk=s=>{let a=s>>>0;return()=>{a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}};
@@ -170,8 +170,8 @@ function showLab(){
 function load(n,sd){
   lvl=n;seed=sd;R=mk(sd*7919+n*104729+1);
   feed='top'; // a caixa principal do topo nunca é removida nem substituída
-  const nc=n<3?3:n<7?4:n<12?5:6;BR=n<4?8:9;
-  const cols=shuf([3,4,5,6,7,8]).slice(0,nc),rows=Math.min(16,ri(12,14)+Math.min(2,n>>2));
+  const nc=n<3?3:n<7?4:n<12?5:n<18?6:n<26?7:8;BR=n<4?8:9;
+  const cols=shuf([3,4,5,6,7,8,9,10]).slice(0,nc),rows=Math.min(n>=26?14:16,ri(12,14)+Math.min(2,n>>2));
   const st=rows/nc,A=1+R()*2,F=.2+R()*.3,ph=R()*6,D=.25+R()*.5,cx0=ri(8,28),cy=ri(1,4),sg=R()<.5?1:-1;
   // Padrões da caixa principal (coordenadas locais de 0 a 35).
   const pats=[
@@ -187,7 +187,8 @@ function load(n,sd){
     (x,r)=>Math.floor(x/6)%nc
   ];
   const vertical=n<16||(n>=22&&n<LAB0),ok=vertical?[9]:n>=LAB0?(n<45?[9]:[4,9]):[4,9];
-  let f=pats[0];
+  if(nc>6)ok.push(7); // com 7–8 cores, o padrão x/6+r/3 cobre todas
+  let f=nc>6?pats[7]:pats[0];
   for(let k=0;k<40;k++){
     const p=pats[pick(ok)],seen=new Set();
     for(let x=0;x<BW;x++)for(let r=0;r<rows;r++)seen.add(p(x,r));
@@ -245,28 +246,44 @@ function load(n,sd){
   }
   gCols=cols;gF=f;feedRem={};for(const c of cols)feedRem[c]=0;feedAcc=0;feedCnt=0;
 
-  // Peças soltas no perímetro; cadeados na base ou nas laterais dos testes avançados.
+  // Peças: perímetro + preenchimento progressivo do centro; cadeados na base.
   const raw=[],addRaw=(c,k,x,y,lk)=>raw.push({x,y,cells:SH[k],c,lk});
+  const topRow=y=>[[0,y],[2,y],[4,y]].map(([x,yy])=>({k:'H2',x,y:yy}));
+  const rowsSide=BR===8?[2,4]:[2,4,6];
+  const sideSlots=sd=>rowsSide.map(y=>({k:'V2',x:sd==='L'?0:5,y}));
+  // Linha 1 fica com um vão de manobra (colunas 4–5 livres) para a placa do topo nunca nascer travada.
+  const top2pair=[{k:'H2',x:0,y:1},{k:'H2',x:2,y:1}];
+  // O centro enche aos poucos: quadrado na 20ª, faixas na 24ª/28ª e peças soltas no fim.
+  const centerSlots=[];
+  if(n>=19)centerSlots.push({k:'Q',x:2,y:3});
+  if(n>=23)centerSlots.push({k:'H2',x:1,y:6},{k:'H2',x:3,y:6});
+  if(n>=27)centerSlots.push({k:'V2',x:1,y:5},{k:'V2',x:4,y:5});
+  if(n>=37)centerSlots.push({k:'P',x:2,y:5},{k:'P',x:3,y:5});
+  if(n>=47)centerSlots.push({k:'P',x:1,y:4},{k:'P',x:4,y:4});
+  // Cores: as laterais recebem o máximo possível e todas as cores têm ao menos uma peça.
+  const pickColors=count=>{const a=[];while(a.length<count)a.push(...shuf(cols));a.length=count;return a};
+  const coverColors=colors=>{const cnt={};colors.forEach(v=>cnt[v]=(cnt[v]||0)+1);for(const c of cols)if(!cnt[c]){const i=colors.findIndex(v=>cnt[v]>1);if(i>=0){colors[i]=c;cnt[c]=1}}};
   if(n>=LAB0){
-    // Nas fases novas, o centro fica livre para manobrar e trocar peças de lugar.
-    // Cada cor tem ao menos uma peça livre encostada no topo ou em uma lateral.
-    const top=[[0,0],[2,0],[4,0]],rowsSide=[2,4,6],extraRight=R()<.5;
-    const baseSlots=[...top.map(([x,y])=>({k:'H2',x,y})),...(extraRight?rowsSide.map(y=>({k:'V2',x:0,y})):rowsSide.map(y=>({k:'V2',x:5,y})))];
-    const extraSlots=(extraRight?rowsSide.map(y=>({k:'V2',x:5,y})):rowsSide.map(y=>({k:'V2',x:0,y})));
-    const baseColors=shuf(cols),extraColors=shuf(cols.slice(0,3)),lockedExtras=n>=36?1+Math.min(2,Math.floor((n-36)/8)):0;
-    baseSlots.forEach((q,i)=>addRaw(baseColors[i],q.k,q.x,q.y,0));
-    extraSlots.forEach((q,i)=>addRaw(extraColors[i],q.k,q.x,q.y,i<lockedExtras?1:0));
+    // Caixas laterais: 3 peças base + 3 extras (as extras podem nascer cadeadas).
+    const extraRight=R()<.5;
+    const sideFree=[...(extraRight?sideSlots('L'):sideSlots('R')),...(extraRight?sideSlots('R'):sideSlots('L'))];
+    const otherFree=[...topRow(0),...top2pair,...centerSlots];
+    const freeSlots=[...otherFree,...sideFree];
+    const colors=[...pickColors(otherFree.length),...pickColors(sideFree.length)];
+    coverColors(colors);
+    const lockedExtras=n>=36?1+Math.min(2,Math.floor((n-36)/8)):0;
+    freeSlots.forEach((q,i)=>{
+      const sideIdx=i-otherFree.length,lk=sideIdx>=3&&sideIdx<3+lockedExtras?1:0;
+      addRaw(colors[i],q.k,q.x,q.y,lk)
+    });
     const bottomLocks=2+Math.min(2,Math.floor((n-LAB0)/8));
     shuf([1,2,3,4]).slice(0,bottomLocks).forEach(x=>addRaw(pick(cols),'P',x,BR-1,1));
   }else{
-    // Jornada: peças no perímetro e centro livre para manobrar. Cada cor tem peça solta.
-    const top=[[0,0],[2,0],[4,0]].map(([x,y])=>({k:'H2',x,y})),rowsSide=BR===8?[2,4]:[2,4,6];
-    const sideSlots=sd=>rowsSide.map(y=>({k:'V2',x:sd==='L'?0:5,y}));
-    const freeSlots=n===0?top:[...top,...sideSlots('L'),...sideSlots('R')];
+    // Jornada: topo, laterais e — a partir da fase 8/20 — o centro para manobrar.
+    const freeSlots=n===0?[...topRow(0)]:[...topRow(0),...(n>=8?top2pair:[]),...centerSlots,...sideSlots('L'),...sideSlots('R')];
+    const colors=n===0?shuf(cols):[...pickColors(freeSlots.length-6),...pickColors(6)];
+    coverColors(colors);
     const bottomLocks=n<9?1:n<14?2:n<22?3:4;
-    const verticalColors=[];while(verticalColors.length<rowsSide.length*2)verticalColors.push(...shuf(cols));
-    verticalColors.length=rowsSide.length*2;
-    const colors=n===0?shuf(cols):[...Array.from({length:3},()=>pick(cols)),...verticalColors];
     freeSlots.forEach((q,i)=>addRaw(colors[i],q.k,q.x,q.y,0));
     shuf([1,2,3,4]).slice(0,bottomLocks).forEach(x=>addRaw(pick(cols),'P',x,BR-1,1));
   }
@@ -278,7 +295,9 @@ function load(n,sd){
   blocks.forEach(b=>{b.rx=b.x;b.ry=b.y});
   for(const c of cols){const bs=blocks.filter(b=>b.c===c),cc=bs.reduce((a,b)=>a+b.cells.length,0);let acc=0;
     bs.forEach((b,i)=>{b.cap=i<bs.length-1?Math.floor(tot[c]*b.cells.length/cc):tot[c]-acc;acc+=b.cap})}
-  tl=Math.max(110,150-Math.min(n,20)*2)+tanks.length*20+(n>=LAB0?90:0);TL0=tl;hist=[];moves=0;sandQuiet=0;portFlows.clear();parts.length=0;mvUp();timerUp();started=false;state='play';drag=null;undoBtn();$('rs').textContent='Reiniciar';rsArm=0;
+  // Tabuleiros mais cheios pedem mais jogadas: o relógio cresce com peças e casas ocupadas.
+  const dense=Math.max(0,blocks.length-13)*14+Math.max(0,raw.reduce((s,o)=>s+o.cells.length,0)-22)*6;
+  tl=Math.max(110,150-Math.min(n,20)*2)+tanks.length*20+(n>=LAB0?90:0)+dense;TL0=tl;hist=[];moves=0;sandQuiet=0;portFlows.clear();parts.length=0;mvUp();timerUp();started=false;state='play';drag=null;undoBtn();$('rs').textContent='Reiniciar';rsArm=0;
   cv.width=CW;cv.height=TH*S+BR*CS;fit();
   $('lv').textContent=(mode==='day'?'📅 Desafio':mode==='inf'?'∞ '+(n-NLV+1):'Fase '+(n+1))+' · '+(tanks.length>1?FG.both:tanks.length?FG.one:FG.top);
   let hn=n<1?'Bloco com cadeado só se mexe depois que o bloco de mesmo número ficar cheio.':n<4?'Planeje: qual bloco mover, e para onde, para liberar os outros?':tanks.length>1?'Use o topo e as duas laterais: cada porta puxa areia da cor do bloco.':tanks.length?'Encoste os blocos na lateral: a porta colorida puxa areia da mesma cor.':'Use a caixa principal no topo e o reservatório lateral da mesma cor.';
@@ -342,7 +361,7 @@ function step(){
   }
 }
 function burst(px,py,cc,n){
-  const pal={3:[238,90,79],4:[60,141,222],5:[67,192,107],6:[242,194,48],7:[164,101,214],8:[255,140,66]};
+  const pal={3:[238,90,79],4:[60,141,222],5:[67,192,107],6:[242,194,48],7:[164,101,214],8:[255,140,66],9:[239,111,155],10:[49,199,192]};
   const col=pal[cc]||[242,201,143];
   for(let i=0;i<n;i++)parts.push({x:px,y:py,vx:(Math.random()-.5)*280,vy:-Math.random()*240-60,l:.5+Math.random()*.5,c:col});
 }
@@ -479,8 +498,8 @@ function over(win){
       $('od').innerHTML=h+'<span style="opacity:0;animation:fadein .4s '+(mm[1].length*.3)+'s forwards">'+mm[2].replace(/&/g,'&amp;').replace(/</g,'&lt;')+'</span>';
       mm[1].split('').forEach((ch,i)=>{if(ch==='★')setTimeout(()=>beep(740+i*180,.1),i*300)})}
     else $('od').textContent=txt;
-    const cs=[[238,90,79],[60,141,222],[67,192,107],[242,194,48],[164,101,214],[255,140,66]];
-    for(let i=0;i<60;i++)parts.push({x:Math.random()*CW,y:-Math.random()*120,vx:(Math.random()-.5)*90,vy:50+Math.random()*130,l:1.1+Math.random()*.9,c:cs[Math.random()*6|0]});
+    const cs=[[238,90,79],[60,141,222],[67,192,107],[242,194,48],[164,101,214],[255,140,66],[239,111,155],[49,199,192]];
+    for(let i=0;i<60;i++)parts.push({x:Math.random()*CW,y:-Math.random()*120,vx:(Math.random()-.5)*90,vy:50+Math.random()*130,l:1.1+Math.random()*.9,c:cs[Math.random()*cs.length|0]});
   } else $('od').textContent=extra+'Tente de novo com outra ordem.';
   $('btn').textContent=win?(mode==='day'?'Voltar ao menu':mode==='lab'&&lvl>=NLV-1?'Voltar às caixas':mode==='camp'&&lvl>=NLV-1?'Concluir jornada':'Próxima fase'):'Tentar de novo';
   if(win&&mode==='day'){const S=svLoad();S.daily={d:dayKey(),s:stars(),m:moves};svSave()}
