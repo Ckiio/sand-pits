@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Sand Pits">
@@ -21,7 +21,7 @@ body[data-theme="5"]{--bg:#1c1216;--panel:#281922;--panel2:#33222c;--line:#52344
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 html,body{margin:0;width:100%;max-width:100vw;height:100%;height:100dvh;background:var(--bg);color:var(--ink);font:600 16px/1.35 ui-rounded,"SF Pro Rounded","Avenir Next",Avenir,"Trebuchet MS",system-ui,sans-serif;overscroll-behavior:none;overflow:hidden}
 body{display:flex;flex-direction:column;min-width:0;min-height:0;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
-#hud{display:flex;flex:0 0 auto;align-items:center;justify-content:space-between;gap:10px;padding:9px 14px;width:100%;max-width:100%;min-width:0;background:var(--panel);border-bottom:1px solid var(--line)}
+#hud{display:flex;flex:0 0 auto;align-items:center;justify-content:space-between;gap:10px;padding:9px 14px;width:100%;max-width:100%;min-width:0;background:var(--panel);border-bottom:1px solid var(--line);touch-action:none}
 #lv{display:flex;align-items:center;flex-wrap:wrap;gap:5px;font-size:17px;font-weight:800;min-width:0}
 #tm{font-size:25px;font-weight:800;font-variant-numeric:tabular-nums;text-align:center;white-space:nowrap}
 #tm.low{color:var(--bad);animation:tmpulse .8s ease-in-out infinite}
@@ -44,7 +44,7 @@ body{display:flex;flex-direction:column;min-width:0;min-height:0;padding:env(saf
 .meter .bar{width:32px;height:5px;border-radius:3px;background:rgba(255,255,255,.13);overflow:hidden}
 .meter .bar i{display:block;height:100%;border-radius:3px;transition:width .3s}
 .meter b{color:var(--ink);font-weight:800}
-#wrap{flex:1 1 0;min-width:0;width:100%;min-height:0;display:flex;align-items:center;justify-content:center;position:relative}
+#wrap{flex:1 1 0;min-width:0;width:100%;min-height:0;display:flex;align-items:center;justify-content:center;position:relative;touch-action:none}
 canvas{display:block;flex:0 0 auto;max-width:100%;max-height:100%;touch-action:none;border-radius:14px;border:1px solid #55401f;box-shadow:0 18px 40px rgba(0,0,0,.48),0 0 0 4px rgba(74,56,32,.35)}
 #banner{position:absolute;left:50%;top:10px;transform:translate(-50%,-10px);opacity:0;pointer-events:none;max-width:min(92%,470px);background:rgba(34,23,11,.95);border:1px solid var(--btn);border-radius:14px;padding:10px 15px;text-align:center;transition:opacity .25s,transform .25s;z-index:6;box-shadow:0 10px 26px rgba(0,0,0,.45)}
 #banner.on{opacity:1;transform:translate(-50%,0)}
@@ -1439,11 +1439,7 @@ function draw(now){
       drawGlyph(b.sealC,f0[0]+15,f0[1]+15,6,'#fff');
     }
     if(drag&&drag.b===b){cx.strokeStyle='#fff';cx.lineWidth=3;for(const [dx,dy] of b.cells){const r=cellR(b,dx,dy,3);cx.strokeRect(r[0],r[1],r[2],r[3])}}
-    if(b===selected&&state==='play'){
-      cx.strokeStyle='rgba(255,255,255,.9)';cx.lineWidth=2.5;cx.setLineDash([6,4]);cx.lineDashOffset=-now/60;
-      for(const [dx,dy] of b.cells){const r=cellR(b,dx,dy,1);cx.strokeRect(r[0],r[1],r[2],r[3])}
-      cx.setLineDash([]);
-    }
+    // peça selecionada sem tracejado: o contorno sólido aparece enquanto arrasta
     if(b.hint&&now<b.hint){cx.strokeStyle='#ffd166';cx.lineWidth=3;cx.setLineDash([6,4]);for(const [dx,dy] of b.cells){const r=cellR(b,dx,dy,3);cx.strokeRect(r[0],r[1],r[2],r[3])}cx.setLineDash([])}
     if(lvl===0&&moves===0&&b===blocks[0]&&state==='play'){
       cx.strokeStyle='rgba(255,209,102,'+(0.6+0.4*Math.sin(now*.008)).toFixed(2)+')';cx.lineWidth=3;cx.setLineDash([7,5]);
@@ -1806,6 +1802,13 @@ function endDrag(){
   drag=null;undoBtn();selUp();refreshHint(performance.now());
 }
 addEventListener('pointerup',endDrag);addEventListener('pointercancel',()=>{if(drag){drag.b.x=drag.x0;drag.b.y=drag.y0}drag=null;undoBtn()});
+/* sem zoom de toque duplo/pinça enquanto joga (Safari ignora só o user-scalable) */
+document.addEventListener('gesturestart',e=>e.preventDefault(),{passive:false});
+document.addEventListener('gesturechange',e=>e.preventDefault(),{passive:false});
+document.addEventListener('gestureend',e=>e.preventDefault(),{passive:false});
+cv.addEventListener('dblclick',e=>e.preventDefault());
+let lastTouchEnd=0;
+cv.addEventListener('touchend',e=>{const t=performance.now();if(t-lastTouchEnd<350)e.preventDefault();lastTouchEnd=t},{passive:false});
 addEventListener('visibilitychange',()=>{if(document.hidden&&state==='play')togglePause()});
 function fit(){const w=$('wrap'),W=w.clientWidth,H=w.clientHeight;if(!W||!H||!cv.width||!cv.height)return;const s=Math.min(W/cv.width,H/cv.height);cv.style.width=Math.max(1,Math.floor(cv.width*s))+'px';cv.style.height=Math.max(1,Math.floor(cv.height*s))+'px'}
 addEventListener('resize',fit);addEventListener('orientationchange',()=>setTimeout(fit,60));
