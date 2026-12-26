@@ -269,7 +269,7 @@ function togglePause(){
 }
 function stars(){const t=tl/TL0;return 1+(t>=.3?1:0)+(t>=.6?1:0)}
 function maxU(){return svLoad().max||0}
-function seedOf(n){const OV={28:3210084,40:4410120,42:4610126,43:4841200,44:5203345,45:5172277,46:5010138,47:5110141,49:5441218,52:5741227};return OV[n]||1000+n*37}
+function seedOf(n){const OV={22:2610066,28:3210084,40:4410120,42:4610126,43:4972271,44:5203345,45:5172277,46:5141209,47:5110141,49:5441218,51:6296579,52:5741227};return OV[n]||1000+n*37}
 function statLine(){
   const st=stars();const best=bestOf();const k=String(lvl);const prev=best[k]||{m:1e9,s:0};
   const prec=parMoves>0&&moves<=parMoves;
@@ -786,7 +786,7 @@ function load(n,sd){
   ls.forEach((b,i)=>{b.key=(n>=18&&n<LAB0&&i>0&&R()<pc)?ls[ri(0,i-1)]:pick(keyPool)});
   let kc=0;ls.forEach(b=>{if(b.key&&!b.key.kn)b.key.kn=++kc});
   blocks.forEach(b=>{b.rx=b.x;b.ry=b.y});
-  const CAPSLACK=.95; // pequena sobra por cor: o último grão enterrado não trava a fase
+  const CAPSLACK=1; // cota exata: a soma das cotas é o total de grãos da cor — não sobra areia
   for(const c of cols){const bs=blocks.filter(b=>b.c===c),cc=bs.reduce((a,b)=>a+b.cells.length,0);let acc=0;const target=Math.floor(tot[c]*CAPSLACK);
     bs.forEach((b,i)=>{b.cap=i<bs.length-1?Math.floor(target*b.cells.length/cc):Math.max(1,target-acc);acc+=b.cap})}
   blocks.forEach(b=>{if(b.wild)b.cap=36});
@@ -813,6 +813,13 @@ function load(n,sd){
     const excess=b.cap-lim;b.cap=lim;
     const mates=blocks.filter(q=>q!==b&&q.c===b.c&&!q.rail&&!q.wild).sort((p,q)=>((p.sealC?1:0)-(q.sealC?1:0))||(q.cells.length-p.cells.length));
     if(mates.length)mates[0].cap+=excess;
+    else{const wb=blocks.find(q=>q.wild);if(wb)wb.cap+=excess;
+      else{ // sem par da cor: recolore uma peça de cor populosa para dividir a cota (nada sobra)
+        const cnt={};blocks.forEach(q=>{if(q.c)cnt[q.c]=(cnt[q.c]||0)+1});
+        const donor=blocks.filter(q=>q.c&&q.c!==b.c&&!q.wild&&!q.rail&&(cnt[q.c]||0)>=3).sort((p,q2)=>((p.sealC||p.ice?1:0)-(q2.sealC||q2.ice?1:0))||(cnt[q2.c]-cnt[p.c]))[0];
+        if(donor){const oldC=donor.c;donor.c=b.c;allocColorCaps(oldC);allocColorCaps(b.c);
+          if(b.cap>lim){const ex2=b.cap-lim;b.cap=lim;donor.cap+=ex2}}
+      }}
   }
   function assignRail(cands,rail,frac){
     if(!cands.length)return;
@@ -1482,6 +1489,7 @@ function over(win){
   $('ot').textContent=win?(mode==='day'?'Desafio do dia concluído!':mode==='inf'?'Nível ∞ '+(lvl-NLV+1)+'!':'Fase concluída!'):'Tempo esgotado';
   let extra='';if(!win&&mode==='inf')extra='Recorde: ∞'+Math.max(svLoad().inf||0,lvl-NLV+1)+' · ';
   if(win){
+    if(gemsTotal){for(let i=0;i<tg.length;i++)if(tg[i]===21)tg[i]=0;gemsGot=gemsTotal} // poeira dourada restante é recolhida na vitória
     const txt=statLine(),mm=txt.match(/^([^★☆]*)([★☆]+)([\s\S]*)$/);
     if(mm&&mm[2]){
       let h='';for(let i=0;i<mm[2].length;i++)h+='<span class="st" style="animation-delay:'+(i*.3)+'s">'+mm[2][i]+'</span>';
